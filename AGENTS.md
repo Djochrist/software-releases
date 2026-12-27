@@ -22,7 +22,7 @@ Lancer `python3 release.py identifiant X.Y.Z /chemin/fichier ...` une seule fois
 
 Le site /logiciels lit docs/catalog.json via /logiciels.json. Chaque entrée associe app, version et files (target sans extension, url, sha256). L’ordre est décroissant par application. Intégrer au client la clé publique release.gpg vérifiée hors bande. Vérifier la signature détachée catalog.json.sig sur les octets bruts avant lecture. Toute erreur annule la mise à jour. Le client de référence `python update.py identifiant versionInstallée cible cheminCléPublique` retourne la première version supérieure pour cette cible exacte ou null. Sur mobile utiliser la bibliothèque OpenPGP du projet et choisir une ABI compatible avec API minimale admissible. Télécharger après accord, vérifier SHA-256 et signature native avant ouverture de l’installateur système. Ne jamais rétrograder.
 
-Activer GitHub Pages depuis main /docs. Après première publication DEB, installer docs/release.gpg après contrôle d’empreinte dans /etc/apt/keyrings/djochrist.gpg. Exemple de ligne sources.list pour Ubuntu 24.04 amd64, adapter série et architecture.
+GitHub Pages est activé depuis main /docs. Après première publication DEB, installer docs/release.gpg après contrôle d’empreinte dans /etc/apt/keyrings/djochrist.gpg. Exemple de ligne sources.list pour Ubuntu 24.04 amd64, adapter série et architecture.
 
 ```
 deb [arch=amd64 signed-by=/etc/apt/keyrings/djochrist.gpg] https://djochrist.github.io/software-releases/apt/24.04 stable main
@@ -30,4 +30,4 @@ deb [arch=amd64 signed-by=/etc/apt/keyrings/djochrist.gpg] https://djochrist.git
 
 ## Reprise
 
-Site /logiciels déployé, catalogue initial vide. Tests locaux de signature temporaire et d’indexation effectués hors dépôt. Pages à activer, clé de production et premières versions à fournir. Aucun projet applicatif modifié. À la première livraison, vérifier la release, le catalogue signé, apt update et le parcours de mise à jour sur les systèmes ciblés.
+Site /logiciels déployé, catalogue initial vide. Tests locaux de signature temporaire et d’indexation effectués hors dépôt. Pages actif, catalogue JSON vérifié. Clé de production et premières versions à fournir. Aucun projet applicatif modifié. À la première livraison, vérifier la release, le catalogue signé, apt update et le parcours de mise à jour sur les systèmes ciblés.
