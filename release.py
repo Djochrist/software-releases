@@ -18,7 +18,12 @@ def digest(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 def sign(path, out, key, mode='--detach-sign'):
-    run('gpg','--batch','--yes','-u',key,'-o',out,mode,path)
+    cmd = ['gpg','--batch','--yes','-u',key,'-o',out,mode,path]
+    if os.environ.get('CI_GPG_PASSWORD'):
+        subprocess.run(cmd[:1]+['--pinentry-mode','loopback','--passphrase-fd','0']+cmd[1:],
+                       input=os.environ['CI_GPG_PASSWORD'].encode()+b'\n',check=True)
+    else:
+        run(*cmd)
 
 def apt(debs, key, series):
     base = docs/'apt'/series
@@ -69,7 +74,9 @@ def sign_android(app, source, output):
         aligned, signed = Path(tmp)/'aligned.apk', Path(tmp)/'signed.apk'
         run('zipalign','-P','16','4',src,aligned)
         subprocess.run(['apksigner','sign','--ks',directory/'signing.jks',
-                        '--ks-key-alias',app,'--out',signed,aligned],check=True)
+                        '--ks-key-alias',app,
+                        *(['--ks-pass','env:CI_JKS_PASSWORD','--key-pass','env:CI_JKS_PASSWORD']
+                          if os.environ.get('CI_JKS_PASSWORD') else []),'--out',signed,aligned],check=True)
         verify_android(app,signed)
         os.link(signed,dest)
     print(dest, digest(dest))

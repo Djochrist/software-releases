@@ -1,0 +1,103 @@
+"""Exécuter uniquement sur un poste de signature éphémère."""
+import base64
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import release as r
+
+
+def secret(name):
+    value = os.environ.pop(name, '')
+    r.check(value and '\n' not in value and '\r' not in value, name)
+    return value
+
+
+def gpg(*args):
+    return subprocess.check_output(
+        ['gpg','--batch','--pinentry-mode','loopback','--passphrase-fd','0',*args],
+        input=os.environ['CI_GPG_PASSWORD'].encode()+b'\n')
+
+
+def prepare(work, app):
+    os.environ['CI_GPG_PASSWORD'] = secret('GPG_PASSWORD')
+    keyfile = work/'private.asc'
+    keyfile.write_bytes(base64.b64decode(secret('GPG_B64'), validate=True))
+    gpg('--import',keyfile)
+    keyfile.unlink()
+    key = r.production_key()
+    if app in ('uptone','sansfiltre'):
+        directory = r.android_dir(app)
+        directory.mkdir(parents=True)
+        os.environ['CI_JKS_PASSWORD'] = secret('JKS_PASSWORD')
+        store = directory/'signing.jks'
+        store.write_bytes(base64.b64decode(secret('JKS_B64'),validate=True))
+        cert = directory/'certificate.pem'
+        cert.write_bytes(base64.b64decode(secret('CERT_B64'),validate=True))
+        args = ['-keystore',store,'-alias',app,'-storepass:env','CI_JKS_PASSWORD']
+        r.check(r.run('keytool','-exportcert',*args)==r.run(
+            'openssl','x509','-in',cert,'-outform','DER'), 'Certificat incorrect')
+        r.run('keytool','-certreq',*args,'-keypass:env','CI_JKS_PASSWORD')
+    # Contrôler la signature et le déchiffrement sur un message aléatoire local.
+    probe = work/'probe'
+    probe.write_bytes(os.urandom(32))
+    r.sign(probe,work/'probe.sig',key)
+    r.run('gpgv','--keyring',r.docs/'release.gpg',work/'probe.sig',probe)
+    r.run('gpg','--batch','--trust-model','always','--recipient-file',
+          r.docs/'release.gpg','-o',work/'probe.gpg','--encrypt',probe)
+    r.check(gpg('--decrypt',work/'probe.gpg')==probe.read_bytes(),'Déchiffrement')
+
+
+def deliver(work,app):
+    target, version = os.environ['TARGET'], os.environ['APP_VERSION']
+    r.check(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version),'Version')
+    r.check(re.fullmatch('[a-zA-Z0-9_.-]+',target),'Cible')
+    src = work/'input.apk'
+    gpg('--max-output','2000000000','-o',src,'--decrypt',
+        Path(os.environ['RUNNER_TEMP'])/'incoming/delivery.gpg')
+    with src.open('rb') as stream:
+        header = stream.read(8)
+    if app in ('uptone','sansfiltre'):
+        r.check(target.startswith('android-'),'Android')
+        info = r.run('aapt','dump','badging',src).decode()
+        pkg = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'",info)
+        r.check(pkg and pkg[1]==secret('ANDROID_PACKAGE') and pkg[3]==version,'Identité APK')
+        sdk = re.search(r"^sdkVersion:'(\d+)'",info,re.M)
+        r.check(sdk and target.endswith('-api'+sdk[1]) and 'application-debuggable' not in info,'APK')
+        out = work/(target+'.apk')
+        r.sign_android(app,src,out)
+    else:
+        allowed = {'windows': [(b'MZ','.exe'),(bytes.fromhex('d0cf11e0a1b11ae1'),'.msi')],
+                   'ubuntu': [(b'!<arch>\n','.deb')]}
+        suffix = next(ext for magic,ext in allowed[target.split('-')[0]] if header.startswith(magic))
+        out = src.rename(work/(target+suffix))
+    os.environ['GH_TOKEN'] = secret('PUBLISH_TOKEN')
+    r.run('gh','auth','setup-git','--hostname','github.com')
+    r.run('git','config','user.name','Djochrist')
+    r.run('git','config','user.email','162450948+Djochrist@users.noreply.github.com')
+    r.publish(app,version,out)
+
+
+def main():
+    app = os.environ['APP']
+    r.check(app in ('uptone','sansfiltre','typeerror'),'Application')
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        os.environ['HOME'] = tmp
+        os.environ['GNUPGHOME'] = str(work/'gnupg')
+        Path(os.environ['GNUPGHOME']).mkdir()
+        try:
+            prepare(work,app)
+            if os.environ['MODE']=='publish':
+                deliver(work,app)
+        finally:
+            subprocess.run(['gpgconf','--kill','gpg-agent'],check=False)
+
+
+if __name__=='__main__':
+    main()

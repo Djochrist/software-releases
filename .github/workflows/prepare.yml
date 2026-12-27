@@ -6,19 +6,25 @@ on:
         type: choice
         options: [uptone, sansfiltre, typeerror]
         required: true
+      mode:
+        description: "check = clés seules, build = compilation seule, publish = livraison publique"
+        type: choice
+        options: [check, build, publish]
+        default: check
+        required: true
       target:
         description: Cible de build.private.json
-        required: true
+        required: false
         type: string
       version:
         description: Version X.Y.Z
-        required: true
+        required: false
         type: string
 permissions:
   contents: read
 jobs:
   build:
-    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    if: inputs.mode != 'check' && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
     environment: sources-${{ inputs.app }}
     runs-on: ${{ startsWith(inputs.target, 'windows-') && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 55
@@ -41,3 +47,51 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+  sign:
+    needs: build
+    if: >-
+      always() && !cancelled() &&
+      github.repository == 'Djochrist/software-releases' &&
+      github.ref == 'refs/heads/main' && github.actor == 'Djochrist' &&
+      github.triggering_actor == 'Djochrist' &&
+      (inputs.mode == 'check' || (inputs.mode == 'publish' && needs.build.result == 'success'))
+    environment: signature-${{ inputs.app }}
+    concurrency: release-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Vérifier la révision et les outils
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for tool in aapt apksigner zipalign; do test -x "$tools/$tool"; done
+          echo "$tools" >> "$GITHUB_PATH"
+          command -v gpgv
+          command -v dpkg-scanpackages
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.mode == 'publish'
+        with:
+          name: livraison-chiffree
+          path: ${{ runner.temp }}/incoming
+      - name: Contrôler les clés et traiter la livraison autorisée
+        env:
+          APP: ${{ inputs.app }}
+          TARGET: ${{ inputs.target }}
+          APP_VERSION: ${{ inputs.version }}
+          MODE: ${{ inputs.mode }}
+          GPG_B64: ${{ secrets.GPG_B64 }}
+          GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
+          JKS_B64: ${{ secrets.JKS_B64 }}
+          CERT_B64: ${{ secrets.CERT_B64 }}
+          JKS_PASSWORD: ${{ secrets.JKS_PASSWORD }}
+          ANDROID_PACKAGE: ${{ secrets.ANDROID_PACKAGE }}
+          PUBLISH_TOKEN: ${{ inputs.mode == 'publish' && secrets.PUBLISH_TOKEN || '' }}
+        run: |
+          if ! python3 -IB ci/sign.py >/dev/null 2>&1; then
+            echo "::error::Contrôle ou livraison interrompu. Vérifier les secrets et l’état des releases avant toute reprise."
+            exit 1
+          fi

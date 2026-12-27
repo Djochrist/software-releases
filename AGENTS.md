@@ -75,3 +75,21 @@ Le modèle Azure reste une alternative inactive. Les workflows GitHub sont manue
 5. Lancer « Préparer une livraison » sur main avec l’application, la cible et la version. Un seul binaire par exécution. L’artefact livraison-chiffree contient delivery.gpg chiffré pour la clé publique du dépôt, avec une rétention demandée d’un jour. La vérification du format est sommaire. Contrôler le contenu final avant diffusion.
 
 État de reprise : fichiers relus sur GitHub, aucune compilation exécutée. Les workflows nécessitent encore un essai réel. La signature distante et le passage automatique à la publication restent à intégrer dans un environnement indépendant protégé, après validation du parcours de compilation. Ne jamais transmettre les clés privées aux scripts de compilation.
+
+## Signature distante et publication GitHub
+
+Les trois accès de lecture ont réussi au contrôle 52187089301. Aucun code applicatif compilé. Le workflow prepare.yml propose maintenant trois modes. Le contrôle précédent check-access.yml reste indépendant.
+
+- `check` par défaut saute la compilation, teste une signature GPG et le déchiffrement d’un message aléatoire, puis pour Android la correspondance du certificat et la capacité à signer une requête de certificat. Aucune publication.
+- `build` produit uniquement le binaire chiffré. Les secrets de signature restent inaccessibles au job.
+- `publish` compile puis utilise un autre runner Ubuntu pour déchiffrer, vérifier et publier une seule cible par version. Approbation du propriétaire dans signature-uptone, signature-sansfiltre ou signature-typeerror. Le job récupère exclusivement l’artefact de la même exécution. Vérifier la révision du workflow et la provenance de la compilation avant chaque approbation. Pour Android, contrôler ABI et versionCode dans la recette privée avant signature. Pour Windows le catalogue est signé GPG, Authenticode reste externe. Pour une même version multiarchitecture utiliser release.py avec tous les fichiers sur un poste sûr.
+
+### Installation unique par environnement
+
+Depuis un clone vérifié de ce dépôt sous Ubuntu, avec gh connecté en administrateur Djochrist, lire ci/configure.sh puis lancer `bash ci/configure.sh uptone`. Remplacer uptone par sansfiltre ou typeerror selon le besoin. Le script propose une règle contre suppression et push forcé si main est sans protection. Cette règle permet toujours les commits ordinaires. Conserver les accès en écriture strictement limités. Le script crée l’environnement si absent et exige la restriction à main et une approbation par Djochrist. Si un environnement vide existe déjà, y configurer manuellement ces deux protections avant de relancer.
+
+Confirmer le transfert uniquement après revue. La clé privée GPG et sa phrase de passe sont confiées à GitHub, ainsi que le JKS Android, son mot de passe et son certificat pour les applications mobiles. Le script utilise gh secret set via entrée standard. Base64 sert au transport. Les secrets sont accessibles en clair durant le job autorisé. Ne jamais approuver un workflow modifié sans revue. Conserver les sauvegardes hors GitHub. Le mot de passe de la clé Android doit être identique à celui du magasin JKS.
+
+Lancer Préparer une livraison sur main en mode check, choisir l’application, laisser cible et version vides, puis examiner Review deployments. Après validation et seulement avant la première publication, relancer `bash ci/configure.sh uptone --publication` avec un jeton dédié limité à software-releases, Contents en lecture et écriture, pour permettre aussi le déploiement Pages. Fournir l’application Android exacte si demandée. Utiliser une version X.Y.Z inédite. Vérifier l’état du dépôt et des releases en cas d’interruption.
+
+Reprise : syntaxe validée, essai cryptographique local avec clés éphémères réussi. L’API d’administration a refusé la création des environnements et la protection de main (403). Configuration propriétaire et test réel en attente. Aucun secret de production chargé par l’agent.
