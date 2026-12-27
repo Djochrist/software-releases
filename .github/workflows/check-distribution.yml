@@ -1,0 +1,26 @@
+name: Vérifier la distribution
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.actor == 'Djochrist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Contrôler la clé, les scripts et le catalogue
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build.py release.py update.py
+          test "$(gpg --show-keys --with-colons docs/release.gpg | awk -F: '$1=="fpr" {print $10;exit}')" = 25F1DBB6245B6D4CE61A8D1408A5DFE2569A8060
+          python3 -m json.tool docs/catalog.json >/dev/null
+          if [[ -f docs/catalog.json.sig ]]; then
+            gpgv --keyring "$PWD/docs/release.gpg" docs/catalog.json.sig docs/catalog.json
+          else
+            test "$(cat docs/catalog.json)" = '[]'
+          fi
