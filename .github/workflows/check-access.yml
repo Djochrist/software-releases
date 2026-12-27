@@ -1,0 +1,47 @@
+name: Vérifier les accès privés
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  read:
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [uptone, sansfiltre, typeerror]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: sources-${{ matrix.app }}
+    steps:
+      - name: Vérifier les métadonnées et la lecture de la branche
+        shell: python
+        env:
+          SOURCE_REPO: ${{ secrets.SOURCE_REPO }}
+          SOURCE_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+        run: |
+          import json, os, re, sys, urllib.request, urllib.error, urllib.parse
+          repo = os.environ["SOURCE_REPO"]
+          token = os.environ["SOURCE_TOKEN"]
+          if not token or not re.fullmatch(r"Djochrist/[A-Za-z0-9_.-]+", repo):
+              sys.exit("Secret absent ou nom de dépôt invalide")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          client = urllib.request.build_opener(NoRedirect)
+          def get(path):
+              req = urllib.request.Request("https://api.github.com/repos/" + repo + path,
+                  headers={"Authorization": "Bearer " + token})
+              with client.open(req, timeout=15) as response:
+                  return json.load(response)
+          try:
+              info = get("")
+              if not info["private"] or info["full_name"].lower() != repo.lower():
+                  sys.exit("Dépôt privé non confirmé")
+              ref = get("/git/ref/heads/" + urllib.parse.quote(info["default_branch"], safe="/"))
+              if ref["object"]["type"] != "commit":
+                  sys.exit("Référence de branche invalide")
+          except urllib.error.HTTPError as exc:
+              sys.exit("Accès impossible, HTTP " + str(exc.code))
+          except Exception:
+              sys.exit("Impossible de vérifier la connexion")
+          print("Lecture de la branche privée confirmée")
