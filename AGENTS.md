@@ -30,4 +30,14 @@ deb [arch=amd64 signed-by=/etc/apt/keyrings/djochrist.gpg] https://djochrist.git
 
 ## Reprise
 
-Site /logiciels déployé, catalogue initial vide. Tests locaux de signature temporaire et d’indexation effectués hors dépôt. Pages actif, catalogue JSON vérifié. Clé de production et premières versions à fournir. Aucun projet applicatif modifié. À la première livraison, vérifier la release, le catalogue signé, apt update et le parcours de mise à jour sur les systèmes ciblés.
+Site /logiciels déployé, catalogue initial vide. Tests locaux de signature temporaire et d’indexation effectués hors dépôt. Pages actif, catalogue JSON vérifié. Clé publique de production publiée dans docs/release.gpg. Premières versions à fournir. Aucun projet applicatif modifié. À la première livraison, vérifier la release, le catalogue signé, apt update et le parcours de mise à jour sur les systèmes ciblés.
+
+## Signature sur le poste Ubuntu de Djochrist
+
+Dans le terminal de publication, configurer le trousseau de production avant release.py. Vérifier la présence de la clé secrète correspondante.
+
+```bash
+export GNUPGHOME="$HOME/Djochrist-Keys/GPG/production"
+export RELEASE_KEY=25F1DBB6245B6D4CE61A8D1408A5DFE2569A8060
+gpg --list-secret-keys "$RELEASE_KEY"
+```
