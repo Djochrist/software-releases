@@ -1,0 +1,51 @@
+# Copier dans le dépôt privé uniquement après validation de build.private.json.
+# Pipeline de compilation sans secret de publication. Une cible par tag.
+trigger:
+  branches:
+    exclude:
+      - '*'
+  tags:
+    include:
+      - 'release/*'
+pr: none
+
+pool:
+  vmImage: $[iif(startsWith(variables['Build.SourceBranch'], 'refs/tags/release/windows-'), 'windows-2022', 'ubuntu-24.04')]
+
+steps:
+  - checkout: self
+    persistCredentials: false
+    fetchDepth: 1
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: '3.12'
+  - task: PythonScript@0
+    displayName: Compiler la cible privée et isoler le binaire
+    inputs:
+      scriptSource: inline
+      script: |
+        import json, os, re, shutil, subprocess, sys, urllib.request
+        from pathlib import Path
+        tag = re.fullmatch(r'refs/tags/release/((android|windows|ubuntu)-[a-zA-Z0-9_.-]+)/v([0-9]+\.[0-9]+\.[0-9]+)', os.environ['BUILD_SOURCEBRANCH'])
+        if not tag:
+            sys.exit('Tag attendu release/cible/vX.Y.Z')
+        target, system, version = tag.groups()
+        recipe = json.loads(Path('build.private.json').read_text())[target]
+        output = Path(recipe['output'])
+        allowed = {'android': {'.apk'}, 'windows': {'.exe', '.msi'}, 'ubuntu': {'.deb'}}
+        if output.suffix not in allowed[system] or not output.resolve().is_relative_to(Path.cwd()):
+            sys.exit('Sortie non autorisée')
+        runner = Path(os.environ['AGENT_TEMPDIRECTORY'])/'build.py'
+        url = 'https://raw.githubusercontent.com/Djochrist/software-releases/7562c36a94a2ee9f1a5c239900c767cf721f42b9/build.py'
+        with urllib.request.urlopen(url, timeout=30) as response:
+            runner.write_bytes(response.read())
+        os.environ['APP_VERSION'] = version
+        subprocess.run([sys.executable, '-I', runner, target], check=True)
+        if not output.resolve(strict=True).is_relative_to(Path.cwd()):
+            sys.exit('Sortie hors projet')
+        dest = Path(os.environ['BUILD_ARTIFACTSTAGINGDIRECTORY'])/'binary'
+        dest.mkdir()
+        shutil.copyfile(output, dest/(target+output.suffix))
+  - publish: $(Build.ArtifactStagingDirectory)/binary
+    artifact: binary
+    displayName: Conserver le binaire dans Azure DevOps privé
