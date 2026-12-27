@@ -41,3 +41,17 @@ export GNUPGHOME="$HOME/Djochrist-Keys/GPG/production"
 export RELEASE_KEY=25F1DBB6245B6D4CE61A8D1408A5DFE2569A8060
 gpg --list-secret-keys "$RELEASE_KEY"
 ```
+
+## Préparation locale avant livraison
+
+Le test GPG local a été confirmé par le propriétaire. Depuis un clone dédié de software-releases, exécuter `python3 release.py --check-key` pour comparer l’export du trousseau local à docs/release.gpg sans publication. Les valeurs ci-dessus sont les valeurs par défaut du script. Le contrôle de présence ne teste pas la phrase de passe.
+
+Pour Uptone et SansFiltre, compiler la variante de distribution directe non signée sur la machine de compilation avec build.py et la recette privée. Transférer uniquement le résultat validé. Sur Ubuntu, utiliser OpenSSL et les outils Android SDK Build Tools 35 ou ultérieurs dans le PATH. Sur le poste de signature, placer signing.jks et certificate.pem sous ~/Djochrist-Keys/Android/Uptone ou SansFiltre. Pour les futures applications, utiliser le dossier et l’alias en minuscules correspondant à leur identifiant.
+
+Exemple pour un APK universel avec API minimale 24, à adapter au binaire réel.
+
+```bash
+python3 release.py --sign-apk uptone /chemin/unsigned.apk /chemin/android-universal-api24.apk
+```
+
+Cette commande aligne, signe et vérifie le certificat sans publier. Saisir le mot de passe dans le terminal. Conserver le certificat de référence de la première livraison. Contrôler aussi applicationId, versionCode, ABI et API minimale. La publication séparée via release.py vérifie à nouveau le certificat et contrôle la signature du catalogue avec gpgv. TypeError utilise le parcours Windows. Les recettes privées et le premier essai complet restent à valider avec les applications terminées.

@@ -44,6 +44,45 @@ def apt(debs, key, series):
     release.write_text('\n'.join(lines)+'\n')
     sign(release,dist/'InRelease',key,'--clearsign')
 
+def android_dir(app):
+    check(re.fullmatch('[a-z][a-z0-9-]{0,39}',app), 'Identifiant Android invalide')
+    folder = {'uptone':'Uptone', 'sansfiltre':'SansFiltre'}.get(app,app)
+    return Path.home()/'Djochrist-Keys'/'Android'/folder
+
+def verify_android(app, apk):
+    cert = android_dir(app)/'certificate.pem'
+    expected = hashlib.sha256(run('openssl','x509','-in',cert,'-outform','DER')).hexdigest()
+    report = run('apksigner','verify','--print-certs',apk).decode()
+    fingerprints = re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]+)$',report,re.M)
+    check([v.lower() for v in fingerprints]==[expected], 'Certificat APK inattendu')
+
+def sign_android(app, source, output):
+    import tempfile
+    src, dest = Path(source).absolute(), Path(output).absolute()
+    check(src.is_file() and not src.is_symlink() and src.suffix=='.apk','Entrée APK requise')
+    check(dest.suffix=='.apk' and not dest.resolve().is_relative_to(root)
+          and not dest.exists() and not dest.is_symlink(), 'Sortie externe inédite requise')
+    directory = android_dir(app)
+    check((directory/'certificate.pem').is_file() and (directory/'signing.jks').is_file(),
+          'Clé ou certificat Android absent')
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        aligned, signed = Path(tmp)/'aligned.apk', Path(tmp)/'signed.apk'
+        run('zipalign','-P','16','4',src,aligned)
+        subprocess.run(['apksigner','sign','--ks',directory/'signing.jks',
+                        '--ks-key-alias',app,'--out',signed,aligned],check=True)
+        verify_android(app,signed)
+        os.link(signed,dest)
+    print(dest, digest(dest))
+
+def production_key():
+    os.environ.setdefault('GNUPGHOME',str(Path.home()/'Djochrist-Keys/GPG/production'))
+    key = os.environ.get('RELEASE_KEY','25F1DBB6245B6D4CE61A8D1408A5DFE2569A8060')
+    check(re.fullmatch('[a-fA-F0-9]{40}',key),'Empreinte GPG requise')
+    check(subprocess.run(['gpg','--list-secret-keys',key],stdout=subprocess.DEVNULL).returncode == 0,
+          'Clé secrète absente du trousseau de production')
+    check(run('gpg','--export',key)==(docs/'release.gpg').read_bytes(),'Clé différente')
+    return key
+
 def publish(app,version,*paths):
     check(re.fullmatch('[a-z][a-z0-9-]{0,39}',app) and paths,'Application ou fichiers manquants')
     check(re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}',version),'Version X.Y.Z')
@@ -53,8 +92,7 @@ def publish(app,version,*paths):
           [prefix+repo+suffix for prefix in ('https://github.com/','git@github.com:') for suffix in ('','.git')],'Origine incorrecte')
     run('git','fetch','origin','main')
     check(run('git','rev-parse','HEAD')==run('git','rev-parse','origin/main'),'Commits locaux')
-    key = os.environ['RELEASE_KEY']
-    check(re.fullmatch('[a-fA-F0-9]{40}',key),'Empreinte GPG requise')
+    key = production_key()
     catalog = docs/'catalog.json'
     rows = json.loads(catalog.read_text())
     number = lambda v: tuple(map(int,v.split('.')))
@@ -69,19 +107,16 @@ def publish(app,version,*paths):
         check(name not in assets,'Doublon')
         assets[name] = src
         if src.suffix=='.apk':
-            run('apksigner','verify',src)
+            verify_android(app,src)
         if src.suffix=='.deb':
             debs.append((src,name,src.name.split('-')[1],version))
         files.append(dict(target=src.stem,sha256=digest(src),url=f'https://github.com/{repo}/releases/download/{tag}/{name}'))
-    pub = docs/'release.gpg'
-    exported = run('gpg','--export',key)
-    check(exported and (not pub.exists() or pub.read_bytes()==exported),'Clé différente')
-    pub.write_bytes(exported)
     for series in {d[0].stem.split('-')[-1] for d in debs}:
         apt([d for d in debs if d[0].stem.endswith('-'+series)],key,series)
     rows.insert(0,dict(app=app,version=version,files=files))
     catalog.write_text(json.dumps(rows,indent=2)+'\n')
     sign(catalog,docs/'catalog.json.sig',key)
+    run('gpgv','--keyring',docs/'release.gpg',docs/'catalog.json.sig',catalog)
     run('git','add','--','docs')
     run('git','commit','-m',tag)
     gh = ['gh','release']
@@ -98,4 +133,19 @@ def publish(app,version,*paths):
     run('git','push','origin','HEAD:main')
 
 if __name__=='__main__':
-    publish(*sys.argv[1:])
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sign-apk', nargs=3, metavar=('APP','ENTREE','SORTIE'))
+    parser.add_argument('--check-key', action='store_true')
+    parser.add_argument('release', nargs='*', metavar='APP VERSION FICHIERS')
+    args = parser.parse_args()
+    if sum(map(bool,(args.sign_apk,args.check_key,args.release))) != 1:
+        parser.error('Choisir une seule opération')
+    if args.check_key:
+        print(production_key())
+    elif args.sign_apk:
+        sign_android(*args.sign_apk)
+    elif len(args.release)>=3:
+        publish(*args.release)
+    else:
+        parser.error('Application, version et fichiers requis')
