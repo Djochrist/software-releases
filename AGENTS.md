@@ -55,3 +55,11 @@ python3 release.py --sign-apk uptone /chemin/unsigned.apk /chemin/android-univer
 ```
 
 Cette commande aligne, signe et vérifie le certificat sans publier. Saisir le mot de passe dans le terminal. Conserver le certificat de référence de la première livraison. Contrôler aussi applicationId, versionCode, ABI et API minimale. La publication séparée via release.py vérifie à nouveau le certificat et contrôle la signature du catalogue avec gpgv. TypeError utilise le parcours Windows. Les recettes privées et le premier essai complet restent à valider avec les applications terminées.
+
+## Compilation distante sans ordinateur personnel
+
+Modèle préparé dans ci/azure-pipelines.yml, non activé et non exécuté. Utiliser un projet Azure DevOps privé avec capacité hébergée gratuite confirmée. Autoriser uniquement le dépôt privé concerné, en lecture pour la compilation. Après la fin du développement, copier le modèle à la racine de chaque dépôt privé, adapter les SDK et ajouter build.private.json. Créer un pipeline à partir de ce YAML. Restreindre la création des tags de livraison aux responsables et limiter la lecture des journaux et artefacts.
+
+Le tag release/android-universal-api24/v1.2.3 sélectionne la recette android-universal-api24 et fournit APP_VERSION=1.2.3. Adapter la cible à la compatibilité réelle. Windows utilise par exemple windows-x64-10 pour TypeError. Le pipeline conserve un seul binaire dans le projet privé. Aucun secret de signature ou droit de publication dans ce pipeline.
+
+À terminer après connexion du fournisseur : pipeline de signature et publication distinct, sous contrôle du propriétaire, sans exécution du code des applications. Vérifier provenance, identité et version des binaires. Protéger les clés et limiter les droits GitHub au dépôt de distribution. Valider sur la première livraison autorisée.
