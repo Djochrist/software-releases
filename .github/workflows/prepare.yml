@@ -1,0 +1,43 @@
+name: Préparer une livraison
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        type: choice
+        options: [uptone, sansfiltre, typeerror]
+        required: true
+      target:
+        description: Cible de build.private.json
+        required: true
+        type: string
+      version:
+        description: Version X.Y.Z
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    environment: sources-${{ inputs.app }}
+    runs-on: ${{ startsWith(inputs.target, 'windows-') && 'windows-2022' || 'ubuntu-24.04' }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compiler et chiffrer
+        env:
+          SOURCE_REPO: ${{ secrets.SOURCE_REPO }}
+          SOURCE_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+          SOURCE_COMMIT: ${{ secrets.SOURCE_COMMIT }}
+          APP_VERSION: ${{ inputs.version }}
+          TARGET: ${{ inputs.target }}
+        run: python ci/github_build.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: livraison-chiffree
+          path: ${{ runner.temp }}/delivery.gpg
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
