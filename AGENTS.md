@@ -63,3 +63,15 @@ Modèle préparé dans ci/azure-pipelines.yml, non activé et non exécuté. Uti
 Le tag release/android-universal-api24/v1.2.3 sélectionne la recette android-universal-api24 et fournit APP_VERSION=1.2.3. Adapter la cible à la compatibilité réelle. Windows utilise par exemple windows-x64-10 pour TypeError. Le pipeline conserve un seul binaire dans le projet privé. Aucun secret de signature ou droit de publication dans ce pipeline.
 
 À terminer après connexion du fournisseur : pipeline de signature et publication distinct, sous contrôle du propriétaire, sans exécution du code des applications. Vérifier provenance, identité et version des binaires. Protéger les clés et limiter les droits GitHub au dépôt de distribution. Valider sur la première livraison autorisée.
+
+## GitHub Actions — parcours prioritaire
+
+Le modèle Azure reste une alternative inactive. Les workflows GitHub sont manuels et ne doivent servir qu’aux versions des logiciels distribués par ce dépôt. Vérifier l’éligibilité et les conditions GitHub avant utilisation. Les journaux, les paramètres de lancement et les artefacts du dépôt public sont publics.
+
+1. Dans Actions, lancer « Vérifier la distribution » sur main. Aucun secret nécessaire. Ce contrôle ne compile pas les applications.
+2. Après revue du projet terminé, créer dans Settings → Environments un environnement par application (sources-uptone, sources-sansfiltre, sources-typeerror). Limiter le déploiement à la branche main, protéger cette branche et revoir chaque modification des workflows. Ne pas autoriser de tag comme branche de déploiement.
+3. Créer trois secrets dans chaque environnement. SOURCE_REPO contient Djochrist/nom-du-dépôt, SOURCE_COMMIT le SHA complet de 40 caractères de la révision approuvée et SOURCE_TOKEN un jeton finement limité à ce seul dépôt privé avec Contents en lecture seule et une expiration courte. Actualiser SOURCE_COMMIT pour chaque révision. Ne jamais placer ces valeurs dans les entrées du formulaire. Ne donner aucun droit de publication ou de signature au job de compilation.
+4. Vérifier build.private.json sur la révision privée. Préparer une recette autonome qui utilise APP_VERSION et les SDK de l’image. Pas de sous-modules privés ou de Git LFS dans ce parcours initial. N’exécuter que du code et des dépendances de confiance. Masquer les sorties ne protège pas contre un programme malveillant connecté au réseau. Ne pas activer les traces de débogage.
+5. Lancer « Préparer une livraison » sur main avec l’application, la cible et la version. Un seul binaire par exécution. L’artefact livraison-chiffree contient delivery.gpg chiffré pour la clé publique du dépôt, avec une rétention demandée d’un jour. La vérification du format est sommaire. Contrôler le contenu final avant diffusion.
+
+État de reprise : fichiers relus sur GitHub, aucune compilation exécutée. Les workflows nécessitent encore un essai réel. La signature distante et le passage automatique à la publication restent à intégrer dans un environnement indépendant protégé, après validation du parcours de compilation. Ne jamais transmettre les clés privées aux scripts de compilation.
