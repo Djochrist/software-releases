@@ -11,6 +11,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import release as r
 
 
+def stage(label):
+    # Seuls les libellés fixes passent dans le journal public.
+    if os.environ.get('SIGN_PROGRESS') == '1':
+        os.write(3, (label+'\n').encode())
+
+
 def secret(name):
     value = os.environ.pop(name, '')
     r.check(value and '\n' not in value and '\r' not in value, name)
@@ -24,13 +30,17 @@ def gpg(*args):
 
 
 def prepare(work, app):
+    stage('Lecture des secrets GPG')
     os.environ['CI_GPG_PASSWORD'] = secret('GPG_PASSWORD')
     keyfile = work/'private.asc'
     keyfile.write_bytes(base64.b64decode(secret('GPG_B64'), validate=True))
+    stage('Import GPG')
     gpg('--import',keyfile)
     keyfile.unlink()
+    stage('Correspondance de la clé publique')
     key = r.production_key()
     if app in ('uptone','sansfiltre'):
+        stage('Lecture des secrets Android')
         directory = r.android_dir(app)
         directory.mkdir(parents=True)
         os.environ['CI_JKS_PASSWORD'] = secret('JKS_PASSWORD')
@@ -39,16 +49,22 @@ def prepare(work, app):
         cert = directory/'certificate.pem'
         cert.write_bytes(base64.b64decode(secret('CERT_B64'),validate=True))
         args = ['-keystore',store,'-alias',app,'-storepass:env','CI_JKS_PASSWORD']
+        stage('Ouverture JKS et comparaison du certificat')
         r.check(r.run('keytool','-exportcert',*args)==r.run(
             'openssl','x509','-in',cert,'-outform','DER'), 'Certificat incorrect')
+        stage('Signature de contrôle Android')
         r.run('keytool','-certreq',*args,'-keypass:env','CI_JKS_PASSWORD')
     # Contrôler la signature et le déchiffrement sur un message aléatoire local.
     probe = work/'probe'
     probe.write_bytes(os.urandom(32))
+    stage('Signature de contrôle GPG')
     r.sign(probe,work/'probe.sig',key)
+    stage('Vérification GPG')
     r.run('gpgv','--keyring',r.docs/'release.gpg',work/'probe.sig',probe)
+    stage('Chiffrement GPG')
     r.run('gpg','--batch','--trust-model','always','--recipient-file',
           r.docs/'release.gpg','-o',work/'probe.gpg','--encrypt',probe)
+    stage('Déchiffrement GPG')
     r.check(gpg('--decrypt',work/'probe.gpg')==probe.read_bytes(),'Déchiffrement')
 
 
@@ -94,6 +110,7 @@ def main():
         try:
             prepare(work,app)
             if os.environ['MODE']=='publish':
+                stage('Publication')
                 deliver(work,app)
         finally:
             subprocess.run(['gpgconf','--kill','gpg-agent'],check=False)

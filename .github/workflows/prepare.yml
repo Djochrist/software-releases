@@ -56,7 +56,7 @@ jobs:
       github.triggering_actor == 'Djochrist' &&
       (inputs.mode == 'check' || (inputs.mode == 'publish' && needs.build.result == 'success'))
     environment: signature-${{ inputs.app }}
-    concurrency: release-production
+    concurrency: ${{ inputs.mode == 'check' && github.run_id || 'release-production' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -91,7 +91,7 @@ jobs:
           ANDROID_PACKAGE: ${{ secrets.ANDROID_PACKAGE }}
           PUBLISH_TOKEN: ${{ inputs.mode == 'publish' && secrets.PUBLISH_TOKEN || '' }}
         run: |
-          if ! python3 -IB ci/sign.py >/dev/null 2>&1; then
+          if ! SIGN_PROGRESS=1 python3 -IB ci/sign.py 3>&1 >/dev/null 2>&1; then
             echo "::error::Contrôle ou livraison interrompu. Vérifier les secrets et l’état des releases avant toute reprise."
             exit 1
           fi
