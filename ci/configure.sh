@@ -54,7 +54,7 @@ if [[ ${2:-} == --publication ]]; then
 fi
 if [[ ${2:-} == --android-only ]]; then
   test -n "$folder" || exit 1
-  echo "Destination : $repo / $environment. Seuls les trois secrets Android seront actualisés."
+  echo "Destination : $repo / $environment. Seuls les quatre secrets Android seront actualisés."
   read -r -p 'Confirmer le nom de cet environnement : ' confirmation
   test "$confirmation" = "$environment"
 elif [[ -z ${2:-} ]]; then
@@ -88,12 +88,16 @@ if [[ -n "$folder" ]]; then
   openssl x509 -in "$dir/certificate.pem" -outform DER -out "$tmp/reference.der"
   cmp -s "$tmp/store.der" "$tmp/reference.der" || {
     echo "Le certificat local ne correspond pas au magasin. Aucun secret Android transmis."; exit 1; }
-  CI_JKS_PASSWORD="$password" keytool -certreq "${args[@]}" -keypass:env CI_JKS_PASSWORD >/dev/null || {
-    echo "Vérifier si la clé privée utilise un mot de passe différent."; exit 1; }
+  IFS= read -rs -p "Mot de passe de la clé privée $app (Entrée si identique au fichier JKS) : " key_password
+  echo
+  key_password=${key_password:-$password}
+  CI_JKS_PASSWORD="$password" CI_KEY_PASSWORD="$key_password" keytool -certreq "${args[@]}" -keypass:env CI_KEY_PASSWORD >/dev/null || {
+    echo "Signature impossible. Vérifier le mot de passe de la clé privée. Aucun secret Android transmis."; exit 1; }
   echo "Clé et certificat vérifiés localement."
   base64 -w0 "$dir/signing.jks" | set_secret JKS_B64
   base64 -w0 "$dir/certificate.pem" | set_secret CERT_B64
   printf '%s' "$password" | set_secret JKS_PASSWORD
-  unset password
+  printf '%s' "$key_password" | set_secret JKS_KEY_PASSWORD
+  unset password key_password
 fi
 echo 'Secrets enregistrés. Lancer le mode check et examiner la demande d’approbation.'

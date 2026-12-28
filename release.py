@@ -75,7 +75,8 @@ def sign_android(app, source, output):
         run('zipalign','-P','16','4',src,aligned)
         subprocess.run(['apksigner','sign','--ks',directory/'signing.jks',
                         '--ks-key-alias',app,
-                        *(['--ks-pass','env:CI_JKS_PASSWORD','--key-pass','env:CI_JKS_PASSWORD']
+                        *(['--ks-pass','env:CI_JKS_PASSWORD','--key-pass',
+                           'env:CI_KEY_PASSWORD' if os.environ.get('CI_KEY_PASSWORD') else 'env:CI_JKS_PASSWORD']
                           if os.environ.get('CI_JKS_PASSWORD') else []),'--out',signed,aligned],check=True)
         verify_android(app,signed)
         os.link(signed,dest)

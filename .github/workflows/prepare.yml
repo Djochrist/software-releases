@@ -86,6 +86,7 @@ jobs:
           GPG_B64: ${{ secrets.GPG_B64 }}
           GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
           JKS_B64: ${{ secrets.JKS_B64 }}
+          JKS_KEY_PASSWORD: ${{ secrets.JKS_KEY_PASSWORD }}
           CERT_B64: ${{ secrets.CERT_B64 }}
           JKS_PASSWORD: ${{ secrets.JKS_PASSWORD }}
           ANDROID_PACKAGE: ${{ secrets.ANDROID_PACKAGE }}

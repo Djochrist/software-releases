@@ -44,6 +44,8 @@ def prepare(work, app):
         directory = r.android_dir(app)
         directory.mkdir(parents=True)
         os.environ['CI_JKS_PASSWORD'] = secret('JKS_PASSWORD')
+        os.environ['CI_KEY_PASSWORD'] = (os.environ.pop('JKS_KEY_PASSWORD', '') or
+                                         os.environ['CI_JKS_PASSWORD'])
         store = directory/'signing.jks'
         store.write_bytes(base64.b64decode(secret('JKS_B64'),validate=True))
         cert = directory/'certificate.pem'
@@ -57,7 +59,7 @@ def prepare(work, app):
         stage('Comparaison des certificats Android')
         r.check(der.read_bytes()==expected, 'Certificat incorrect')
         stage('Signature de contrôle Android')
-        r.run('keytool','-certreq',*args,'-keypass:env','CI_JKS_PASSWORD')
+        r.run('keytool','-certreq',*args,'-keypass:env','CI_KEY_PASSWORD')
     # Contrôler la signature et le déchiffrement sur un message aléatoire local.
     probe = work/'probe'
     probe.write_bytes(os.urandom(32))
