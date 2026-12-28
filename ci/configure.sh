@@ -10,6 +10,10 @@ case "$app" in
   typeerror) folder='' ;;
   *) echo "Usage : bash ci/configure.sh uptone|sansfiltre|typeerror"; exit 1 ;;
 esac
+if [[ ${2:-} == --publication ]]; then
+  echo "GitHub fournit automatiquement le jeton de publication. Aucun secret à ajouter."
+  exit 0
+fi
 environment=signature-$app
 endpoint="repos/$repo/environments/$environment"
 test "$(gh api user --jq .login)" = Djochrist
@@ -43,15 +47,6 @@ read_password() {
   test -n "$password"
   printf '%s' "$password" | set_secret "$2"
 }
-if [[ ${2:-} == --publication ]]; then
-  if [[ -n "$folder" ]]; then
-    read -r -p 'Identifiant Android de production (applicationId) : ' package
-    [[ "$package" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]
-    printf '%s' "$package" | set_secret ANDROID_PACKAGE
-  fi
-  read_password 'Jeton limité à software-releases, Contents en écriture' PUBLISH_TOKEN
-  exit 0
-fi
 if [[ ${2:-} == --android-only ]]; then
   test -n "$folder" || exit 1
   echo "Destination : $repo / $environment. Seuls les quatre secrets Android seront actualisés."

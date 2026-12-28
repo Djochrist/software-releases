@@ -7,7 +7,7 @@ on:
         options: [uptone, sansfiltre, typeerror]
         required: true
       mode:
-        description: "check = clés seules, build = compilation seule, publish = livraison publique"
+        description: "check = clés, build = compilation, publish = livraison publique, permissions = test Git et Pages"
         type: choice
         options: [check, build, publish, permissions]
         default: check
@@ -63,6 +63,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash ci/check-publication.sh
   sign:
+    permissions:
+      contents: write
+      pages: write
     needs: build
     if: >-
       always() && !cancelled() &&
@@ -105,9 +108,15 @@ jobs:
           CERT_B64: ${{ secrets.CERT_B64 }}
           JKS_PASSWORD: ${{ secrets.JKS_PASSWORD }}
           ANDROID_PACKAGE: ${{ secrets.ANDROID_PACKAGE }}
-          PUBLISH_TOKEN: ${{ inputs.mode == 'publish' && secrets.PUBLISH_TOKEN || '' }}
+          PUBLISH_TOKEN: ${{ inputs.mode == 'publish' && github.token || '' }}
         run: |
           if ! SIGN_PROGRESS=1 python3 -IB ci/sign.py 3>&1 >/dev/null 2>&1; then
             echo "::error::Contrôle ou livraison interrompu. Vérifier les secrets et l’état des releases avant toute reprise."
             exit 1
           fi
+
+      - name: Actualiser le catalogue et les index sur GitHub Pages
+        if: inputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status

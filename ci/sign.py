@@ -1,5 +1,6 @@
 """Exécuter uniquement sur un poste de signature éphémère."""
 import base64
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -74,6 +75,20 @@ def prepare(work, app):
     r.check(gpg('--decrypt',work/'probe.gpg')==probe.read_bytes(),'Déchiffrement')
 
 
+# Empreintes des applicationId de production vérifiés dans les projets privés.
+PACKAGE_IDS = {
+    'uptone': 'e957941b7074c72436ac9f4ba5df0b8d3133f3080f96a0a72cd3270a29f6aaa2',
+    'sansfiltre': '1a7233e2fc1047d53ed7fa998632d9658eafd4757b368fee3bc025b51db52b63',
+}
+
+
+def matches_package(app, value):
+    configured = os.environ.get('ANDROID_PACKAGE')
+    if configured:
+        return value == configured
+    return hashlib.sha256(value.encode()).hexdigest() == PACKAGE_IDS[app]
+
+
 def deliver(work,app):
     target, version = os.environ['TARGET'], os.environ['APP_VERSION']
     r.check(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version),'Version')
@@ -87,7 +102,7 @@ def deliver(work,app):
         r.check(target.startswith('android-'),'Android')
         info = r.run('aapt','dump','badging',src).decode()
         pkg = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'",info)
-        r.check(pkg and pkg[1]==secret('ANDROID_PACKAGE') and pkg[3]==version,'Identité APK')
+        r.check(pkg and matches_package(app,pkg[1]) and pkg[3]==version,'Identité APK')
         sdk = re.search(r"^sdkVersion:'(\d+)'",info,re.M)
         r.check(sdk and target.endswith('-api'+sdk[1]) and 'application-debuggable' not in info,'APK')
         out = work/(target+'.apk')
