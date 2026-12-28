@@ -48,10 +48,14 @@ def prepare(work, app):
         store.write_bytes(base64.b64decode(secret('JKS_B64'),validate=True))
         cert = directory/'certificate.pem'
         cert.write_bytes(base64.b64decode(secret('CERT_B64'),validate=True))
-        args = ['-keystore',store,'-alias',app,'-storepass:env','CI_JKS_PASSWORD']
-        stage('Ouverture JKS et comparaison du certificat')
-        r.check(r.run('keytool','-exportcert',*args)==r.run(
-            'openssl','x509','-in',cert,'-outform','DER'), 'Certificat incorrect')
+        args = ['-keystore',store,'-storetype','JKS','-alias',app,'-storepass:env','CI_JKS_PASSWORD']
+        stage('Ouverture du magasin JKS et lecture de l’alias')
+        der = work/'android.der'
+        r.run('keytool','-exportcert',*args,'-file',der)
+        stage('Lecture du certificat PEM')
+        expected = r.run('openssl','x509','-in',cert,'-outform','DER')
+        stage('Comparaison des certificats Android')
+        r.check(der.read_bytes()==expected, 'Certificat incorrect')
         stage('Signature de contrôle Android')
         r.run('keytool','-certreq',*args,'-keypass:env','CI_JKS_PASSWORD')
     # Contrôler la signature et le déchiffrement sur un message aléatoire local.
