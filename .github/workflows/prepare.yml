@@ -9,7 +9,7 @@ on:
       mode:
         description: "check = clés seules, build = compilation seule, publish = livraison publique"
         type: choice
-        options: [check, build, publish]
+        options: [check, build, publish, permissions]
         default: check
         required: true
       target:
@@ -24,7 +24,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: inputs.mode != 'check' && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    if: (inputs.mode == 'build' || inputs.mode == 'publish') && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
     environment: sources-${{ inputs.app }}
     runs-on: ${{ startsWith(inputs.target, 'windows-') && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 55
@@ -47,6 +47,21 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+  permissions-test:
+    if: inputs.mode == 'permissions' && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Vérifier les droits Git et actualiser Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/check-publication.sh
   sign:
     needs: build
     if: >-
