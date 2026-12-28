@@ -50,6 +50,16 @@ def main():
         path = project/recipe["output"]
         extensions = {"android": [".apk"], "windows": [".exe", ".msi"], "ubuntu": [".deb"]}
         require(path.suffix in extensions[platform] and path.resolve().is_relative_to(project))
+        if platform == "android":
+            # Le poste de compilation ne reçoit aucune clé de signature.
+            env.pop("KEYSTORE_PATH", None)
+            env.pop("SF_RELEASE_KEYSTORE", None)
+            gradle_home = temp/"release-gradle"
+            init = gradle_home/"init.d"
+            init.mkdir(parents=True)
+            (init/"unsigned.gradle").write_bytes((root/"ci/unsigned.gradle").read_bytes())
+            env["GRADLE_USER_HOME"] = str(gradle_home)
+            require(path.name.endswith("-unsigned.apk"))
         execute(sys.executable, "-I", root/"build.py", target, cwd=project, env=env)
         require(path.resolve(strict=True).is_relative_to(project) and not path.is_symlink())
         with path.open("rb") as stream:

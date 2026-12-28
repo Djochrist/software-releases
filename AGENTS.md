@@ -93,3 +93,9 @@ Confirmer le transfert uniquement après revue. La clé privée GPG et sa phrase
 Lancer Préparer une livraison sur main en mode check, choisir l’application, laisser cible et version vides, puis examiner Review deployments. Après validation et seulement avant la première publication, relancer `bash ci/configure.sh uptone --publication` avec un jeton dédié limité à software-releases, Contents en lecture et écriture, pour permettre aussi le déploiement Pages. Fournir l’application Android exacte si demandée. Utiliser une version X.Y.Z inédite. Vérifier l’état du dépôt et des releases en cas d’interruption.
 
 Reprise : syntaxe validée, essai cryptographique local avec clés éphémères réussi. L’API d’administration a refusé la création des environnements et la protection de main (403). Configuration propriétaire et test réel en attente. Aucun secret de production chargé par l’agent.
+
+### Transition vers les clés Android de production
+
+Lors des compilations Android distantes, le script installe ci/unsigned.gradle dans un répertoire de configuration Gradle temporaire et désactive la signature du type release. Conserver GRADLE_USER_HOME et utiliser la tâche :app:assembleRelease. Déclarer dans build.private.json le chemin de sortie Gradle se terminant par -unsigned.apk. La signature intervient sur le runner de publication avec le JKS vérifié pour chaque application. Les installations signées avec une ancienne clé peuvent nécessiter sauvegarde des données puis réinstallation.
+
+Reprise : contrôle GPG TypeError réussi. Les deux contrôles Android 52195112537 et 52195120412 échouent à la lecture du JKS ou de son alias. Réparer depuis le clone Ubuntu à jour avec bash ci/configure.sh uptone --android-only puis bash ci/configure.sh sansfiltre --android-only. Ces commandes vérifient le JKS et le certificat locaux avant transfert, sans changer GPG. Relancer les contrôles après correction. La compilation réelle reste à tester après la fin du développement.

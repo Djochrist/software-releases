@@ -1,0 +1,8 @@
+// Uniquement dans le Gradle User Home temporaire de la compilation distante.
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.extensions.getByName('androidComponents').finalizeDsl { android ->
+            android.buildTypes.getByName('release').signingConfig = null
+        }
+    }
+}
