@@ -20,6 +20,12 @@ on:
         description: Version X.Y.Z
         required: false
         type: string
+      source:
+        description: "main = dernier commit de la branche principale ; pinned = SHA approuvé dans SOURCE_COMMIT"
+        type: choice
+        options: [main, pinned]
+        default: main
+        required: true
 permissions:
   contents: read
 jobs:
@@ -36,7 +42,8 @@ jobs:
         env:
           SOURCE_REPO: ${{ secrets.SOURCE_REPO }}
           SOURCE_TOKEN: ${{ secrets.SOURCE_TOKEN }}
-          SOURCE_COMMIT: ${{ secrets.SOURCE_COMMIT }}
+          SOURCE_SELECTION: ${{ inputs.source || 'main' }}
+          SOURCE_COMMIT: ${{ inputs.source == 'pinned' && secrets.SOURCE_COMMIT || '' }}
           APP_VERSION: ${{ inputs.version }}
           TARGET: ${{ inputs.target }}
         run: python ci/github_build.py

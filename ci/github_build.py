@@ -20,13 +20,22 @@ def execute(*args, cwd, env):
                    cwd=cwd, env=env, timeout=2700)
 
 
+def source_ref(selection, pinned):
+    # Resolve main once through git fetch; the build uses that immutable snapshot.
+    if selection == "main":
+        return "refs/heads/main"
+    require(selection == "pinned" and re.fullmatch("[0-9a-f]{40}", pinned))
+    return pinned
+
+
 def main():
     repo = os.environ.pop("SOURCE_REPO")
     token = os.environ.pop("SOURCE_TOKEN")
-    revision = os.environ.pop("SOURCE_COMMIT")
+    selection = os.environ.pop("SOURCE_SELECTION", "main")
+    pinned = os.environ.pop("SOURCE_COMMIT", "")
+    revision = source_ref(selection, pinned)
     target = os.environ["TARGET"]
     require(token and re.fullmatch(r"Djochrist/[\w.-]+", repo, re.ASCII))
-    require(re.fullmatch("[0-9a-f]{40}", revision))
     require(re.fullmatch(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}", os.environ["APP_VERSION"], re.ASCII))
     require(re.fullmatch(r"(android|windows|ubuntu)-[a-zA-Z0-9_.-]+", target))
     platform = target.split("-")[0]
@@ -45,7 +54,14 @@ def main():
         execute("git", "init", "-q", cwd=project, env=env)
         execute("git", "fetch", "--no-tags", "--depth=1",
                 "https://github.com/"+repo+".git", revision, cwd=project, env=fetch_env)
-        execute("git", "checkout", "--detach", revision, cwd=project, env=env)
+        # FETCH_HEAD is the exact commit fetched above, even if main moves later.
+        execute("git", "checkout", "--detach", "FETCH_HEAD", cwd=project, env=env)
+        if selection == "pinned":
+            actual = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=project, env=env,
+                stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30
+            ).decode("ascii").strip()
+            require(actual == pinned)
         recipe = json.loads((project/"build.private.json").read_text(encoding="utf-8"))[target]
         path = project/recipe["output"]
         extensions = {"android": [".apk"], "windows": [".exe", ".msi"], "ubuntu": [".deb"]}
