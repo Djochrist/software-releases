@@ -1,6 +1,17 @@
 [
   {
     "app": "typeerror",
+    "version": "1.0.3",
+    "files": [
+      {
+        "target": "windows-x64-10",
+        "sha256": "6adad2fbb3543368106c36fd5961fd6b4a86fe514ef8876638dab211174ab3f0",
+        "url": "https://github.com/Djochrist/software-releases/releases/download/typeerror-v1.0.3/typeerror-v1.0.3-windows-x64-10.exe"
+      }
+    ]
+  },
+  {
+    "app": "typeerror",
     "version": "1.0.2",
     "files": [
       {
