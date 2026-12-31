@@ -127,7 +127,10 @@ def export_typeerror():
     # No publication token, no execution of the installer, no source checkout.
     directory = Path(os.environ['RUNNER_TEMP'])/'typeerror-export'
     directory.mkdir(mode=0o700)
-    out = directory/'TypeError-Setup-1.0.0-windows.exe'
+    version = os.environ.get('APP_VERSION', '1.0.0')
+    r.check(re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', version), 'Version export')
+    r.check(os.environ.get('TARGET', 'windows-x64-10') == 'windows-x64-10', 'Cible export')
+    out = directory/f'TypeError-Setup-{version}-windows.exe'
     gpg('--max-output','200000000','-o',out,'--decrypt',
         Path(os.environ['RUNNER_TEMP'])/'incoming/delivery.gpg')
     with out.open('rb') as stream:

@@ -7,9 +7,9 @@ on:
         options: [uptone, sansfiltre, typeerror, typeerror-uptodown]
         required: true
       mode:
-        description: "check = clés, build = compilation, publish = livraison publique, permissions = test Git et Pages"
+        description: "check = clés, build = compilation, package = EXE TypeError à récupérer, publish = livraison publique, permissions = test Git et Pages"
         type: choice
-        options: [check, build, publish, permissions]
+        options: [check, build, package, publish, permissions]
         default: check
         required: true
       target:
@@ -30,7 +30,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: (inputs.mode == 'build' || inputs.mode == 'publish') && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    if: (inputs.mode == 'build' || inputs.mode == 'publish' || (inputs.mode == 'package' && inputs.app == 'typeerror-uptodown')) && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
     environment: sources-${{ inputs.app == 'typeerror-uptodown' && 'typeerror' || inputs.app }}
     runs-on: ${{ startsWith(inputs.target, 'windows-') && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 55
@@ -170,3 +170,45 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status
+
+  package:
+    needs: build
+    if: inputs.mode == 'package' && inputs.app == 'typeerror-uptodown' && needs.build.result == 'success' && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    environment: signature-typeerror
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Contrôler la révision
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: livraison-chiffree
+          path: ${{ runner.temp }}/incoming
+      - name: Exporter uniquement l'installateur de cette compilation
+        env:
+          APP: typeerror-uptodown
+          MODE: export-typeerror
+          APP_VERSION: ${{ inputs.version }}
+          TARGET: ${{ inputs.target }}
+          GPG_B64: ${{ secrets.GPG_B64 }}
+          GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
+        run: |
+          if ! SIGN_PROGRESS=1 python3 -IB ci/sign.py 3>&1 >/dev/null 2>&1; then
+            echo "::error::Export EXE interrompu."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: TypeError-Setup-${{ inputs.version }}-windows
+          path: |
+            ${{ runner.temp }}/typeerror-export/*.exe
+            ${{ runner.temp }}/typeerror-export/*.exe.sha256
+          if-no-files-found: error
+          retention-days: 1

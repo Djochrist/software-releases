@@ -121,3 +121,7 @@ Le fichier docs/typeerror/latest.txt contient une seule version stable ou none. 
 ### Installation du compilateur Inno Setup
 
 Le canal typeerror-uptodown télécharge Inno Setup 6.7.4 depuis sa publication officielle GitHub (jrsoftware/issrc), vérifie le SHA-256 épinglé et la signature Authenticode de Pyrsys B.V., puis vérifie la version d'ISCC. Chocolatey n'est plus utilisé pour cette étape : la version requise n'y était pas disponible. Aucun changement aux clés de signature du projet ni aux releases existantes. Vérifier les conditions de licence d'Inno Setup applicables avant utilisation commerciale.
+
+## Export direct TypeError après compilation
+
+Dans prepare.yml, le mode package est réservé à typeerror-uptodown. Il compile une seule fois la révision choisie, puis, après approbation de signature-typeerror, déchiffre exclusivement l'artefact de la même exécution. Le ZIP public contient uniquement l'EXE et son SHA-256, pendant un jour. Il ne crée ni release ni modification du catalogue et n'exécute pas l'installateur dans le job de signature. Les droits de publication et les secrets de source restent séparés. Vérifier les droits de diffusion avant approbation. L'ancien workflow recover-typeerror.yml est réservé à son ancien artefact épinglé et ne doit pas être utilisé pour la nouvelle compilation.
