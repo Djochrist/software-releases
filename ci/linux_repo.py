@@ -27,6 +27,24 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def check_rpm_files(rpm):
+    """Require a root-owned, non-writable installation tree and mandatory notices."""
+    query = "[%{FILENAMES} %{FILEMODES:octal} %{FILEUSERNAME} %{FILEGROUPNAME} %{FILEFLAGS:fflags}\\n]"
+    listing = run("rpm", "-qp", "--qf", query, rpm)
+    expected = {"/usr/lib/typeerror/TypeError"}
+    required = {"/usr/share/licenses/typeerror/" + name for name in
+                ("LICENSE", "COPYRIGHT", "LICENSE-GPL-3.0-HISTORICAL.txt", "THIRD_PARTY_NOTICES.md")}
+    for line in listing.splitlines():
+        path, mode, owner, group, *flags = line.split()
+        bits = int(mode, 8)
+        require(owner == group == "root" and not bits & 0o6022, "Unexpected RPM permissions")
+        if path in expected and bits == 0o100755:
+            expected.remove(path)
+        if path in required and bits == 0o100644 and flags and "l" in flags[0]:
+            required.remove(path)
+    require(not expected and not required, "Missing executable or mandatory licence files")
+
+
 def build(src, dest, version, revision, test=False):
     key = os.environ["RELEASE_KEY"]
     require(re.fullmatch(r"[A-F0-9]{40}", key), "Full signing fingerprint required")
@@ -52,6 +70,7 @@ def build(src, dest, version, revision, test=False):
         require(run("dpkg-deb", "-f", deb, field) == value, field)
     require(run("rpm", "-qp", "--qf", "%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}", rpm)
             == rpm.stem, "Invalid RPM")
+    check_rpm_files(rpm)
     apt = dest / "apt"
     dist = apt / "dists/stable"
     index = dist / "main/binary-amd64/Packages"
