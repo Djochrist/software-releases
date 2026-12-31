@@ -64,15 +64,22 @@ jobs:
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)CN=Pyrsys B\.V\.(?:,|$)') {
             throw 'Inno Setup: publisher signature verification failed'
           }
-          $directory = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'
+          $directory = Join-Path $env:RUNNER_TEMP 'typeerror-inno-6.7.4'
           $process = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="' + $directory + '"')) -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Inno Setup install failed: $($process.ExitCode)" }
           $compiler = Join-Path $directory 'ISCC.exe'
           if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'ISCC.exe not installed' }
-          $version = (Get-Item -LiteralPath $compiler).VersionInfo.ProductVersion
-          if ($version -notmatch '^6\.7\.4(?:\.|$)') { throw "Unexpected ISCC version: $version" }
-          Write-Host "Verified Inno Setup compiler: $version"
-          Remove-Item -LiteralPath $setup -Force
+          $probe = Join-Path $env:RUNNER_TEMP 'typeerror-inno-probe.iss'
+          @('[Setup]','AppName=TypeError Compiler Probe','AppVersion=1.0','DefaultDirName={autopf}\TypeErrorCompilerProbe','Uninstallable=no','Output=no') | Set-Content -LiteralPath $probe -Encoding ascii
+          $output = & $compiler '/O-' $probe
+          $exit = $LASTEXITCODE
+          $output | Write-Host
+          if ($exit -ne 0 -or ($output -join "`n") -notmatch '(?m)^Compiler engine version: Inno Setup 6\.7\.4(?:[ \t]+[^\r\n]*)?\s*$') {
+            throw 'Inno Setup 6.7.4 compiler engine check failed'
+          }
+          "TYPEERROR_ISCC=$compiler" >> $env:GITHUB_ENV
+          Write-Host 'Verified Inno Setup compiler engine: 6.7.4'
+          Remove-Item -LiteralPath $setup,$probe -Force
       - name: Compiler et chiffrer
         env:
           RELEASE_CHANNEL: ${{ inputs.app }}
