@@ -1,0 +1,57 @@
+name: Récupérer TypeError 1.0.0 déjà compilé
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover:
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    environment: signature-typeerror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Contrôler la compilation approuvée et son artefact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52888856309" | jq -e '.conclusion=="success" and .event=="workflow_dispatch" and .head_branch=="main" and .head_sha=="aeb2705400a8470ec52fcddcb1b04ca392a5cc36"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18298961846" | jq -e '.expired==false and .name=="livraison-chiffree" and .workflow_run.id==52888856309 and .digest=="sha256:153199fbdc0d6ce2c0b90386a156cf6dca57d1497a5cc114ee429e685e4cb0f0"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18298961846/zip" > "$RUNNER_TEMP/typeerror-encrypted.zip"
+          echo "153199fbdc0d6ce2c0b90386a156cf6dca57d1497a5cc114ee429e685e4cb0f0  $RUNNER_TEMP/typeerror-encrypted.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/incoming"
+          python3 - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          temp = Path(os.environ['RUNNER_TEMP'])
+          with zipfile.ZipFile(temp/'typeerror-encrypted.zip') as z:
+              assert z.namelist() == ['delivery.gpg']
+              assert z.getinfo('delivery.gpg').file_size <= 100_000_000
+              with z.open('delivery.gpg') as src, (temp/'incoming/delivery.gpg').open('wb') as dst:
+                  import shutil
+                  shutil.copyfileobj(src, dst)
+          PY
+      - name: Déchiffrer sans compiler ni publier
+        env:
+          APP: typeerror-uptodown
+          MODE: export-typeerror
+          GPG_B64: ${{ secrets.GPG_B64 }}
+          GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
+        run: |
+          if ! SIGN_PROGRESS=1 python3 -IB ci/sign.py 3>&1 >/dev/null 2>&1; then
+            echo "::error::Récupération interrompue. Vérifier la clé et l'artefact."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: TypeError-Setup-1.0.0-windows
+          path: |
+            ${{ runner.temp }}/typeerror-export/TypeError-Setup-1.0.0-windows.exe
+            ${{ runner.temp }}/typeerror-export/TypeError-Setup-1.0.0-windows.exe.sha256
+          if-no-files-found: error
+          retention-days: 1

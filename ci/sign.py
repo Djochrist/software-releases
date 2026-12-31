@@ -123,6 +123,20 @@ def deliver(work,app):
     r.publish(app,version,out)
 
 
+def export_typeerror():
+    # No publication token, no execution of the installer, no source checkout.
+    directory = Path(os.environ['RUNNER_TEMP'])/'typeerror-export'
+    directory.mkdir(mode=0o700)
+    out = directory/'TypeError-Setup-1.0.0-windows.exe'
+    gpg('--max-output','200000000','-o',out,'--decrypt',
+        Path(os.environ['RUNNER_TEMP'])/'incoming/delivery.gpg')
+    with out.open('rb') as stream:
+        r.check(stream.read(2)==b'MZ','Installateur Windows attendu')
+    digest=hashlib.sha256(out.read_bytes()).hexdigest()
+    (directory/(out.name+'.sha256')).write_text(digest+'  '+out.name+'\n',encoding='ascii')
+    stage('Installateur récupéré et SHA-256 calculé')
+
+
 def main():
     app = os.environ['APP']
     r.check(app in ('uptone','sansfiltre','typeerror','typeerror-uptodown'),'Application')
@@ -137,6 +151,11 @@ def main():
             if os.environ['MODE']=='publish':
                 stage('Publication')
                 deliver(work,app)
+            elif os.environ['MODE']=='export-typeerror':
+                r.check(app=='typeerror-uptodown','Canal export')
+                stage('Déchiffrement de l’installateur existant')
+                export_typeerror()
+
         finally:
             subprocess.run(['gpgconf','--kill','gpg-agent'],check=False)
 
