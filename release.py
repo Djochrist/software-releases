@@ -1,6 +1,7 @@
 """Publication depuis un clone propre et dédié sous Ubuntu."""
 import email.utils, hashlib, json, os, re, shutil, subprocess, sys
 from pathlib import Path
+from update_hint import latest_typeerror
 
 repo = 'Djochrist/software-releases'
 root = Path(__file__).resolve().parent
@@ -127,6 +128,8 @@ def publish(app,version,*paths):
         apt([d for d in debs if d[0].stem.endswith('-'+series)],key,series)
     rows.insert(0,dict(app=app,version=version,files=files))
     catalog.write_text(json.dumps(rows,indent=2)+'\n')
+    if app == 'typeerror-uptodown':
+        (docs/'typeerror/latest.txt').write_text(latest_typeerror(rows), encoding='ascii')
     sign(catalog,docs/'catalog.json.sig',key)
     run('gpgv','--keyring',docs/'release.gpg',docs/'catalog.json.sig',catalog)
     run('git','add','--','docs')

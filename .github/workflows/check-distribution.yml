@@ -20,6 +20,7 @@ jobs:
           test "$(gpg --show-keys --with-colons docs/release.gpg | awk -F: '$1=="fpr" {print $10;exit}')" = 25F1DBB6245B6D4CE61A8D1408A5DFE2569A8060
           python3 -m json.tool docs/catalog.json >/dev/null
           node --test ci/test_update_channel.mjs
+          python3 ci/test_update_hint.py
           if [[ -f docs/catalog.json.sig ]]; then
             gpgv --keyring "$PWD/docs/release.gpg" docs/catalog.json.sig docs/catalog.json
           else
