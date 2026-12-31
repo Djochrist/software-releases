@@ -1,0 +1,113 @@
+name: TypeError private checks
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Check main without exporting any files
+        type: choice
+        options: [game-linux, api, api-production]
+        required: true
+permissions: {}
+concurrency:
+  group: typeerror-private
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.component == 'game-linux' && 'sources-typeerror' || 'sources-typeerror-api' }}
+    outputs:
+      revision: ${{ steps.source.outputs.revision }}
+      repository_id: ${{ steps.source.outputs.repository_id }}
+    steps:
+      - name: Prepare Linux toolchain
+        if: inputs.component == 'game-linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential file dpkg-dev cmake pkg-config libsdl2-dev libcurl4-openssl-dev libsdl2-ttf-dev libsdl2-image-dev libsdl2-mixer-dev
+      - uses: actions/setup-node@v5
+        if: inputs.component != 'game-linux'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Read approved main branch
+        id: source
+        env:
+          REPO: ${{ secrets.SOURCE_REPO }}
+          TOKEN: ${{ secrets.SOURCE_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$REPO" =~ ^Djochrist/[a-zA-Z0-9_.-]+$ && -n "$TOKEN" && -z "${RUNNER_DEBUG:-}" ]]
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          if [[ "$REPO" != "Djochrist/TypeError" ]]; then
+            id=$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/$REPO" 2>/dev/null | jq -er .id)
+            echo "repository_id=$id" >> "$GITHUB_OUTPUT"
+          fi
+          unset TOKEN
+          exec >/dev/null 2>&1
+          cd "$RUNNER_TEMP"
+          git init -q source
+          cd source
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 "https://github.com/$REPO.git" refs/heads/main
+          unset auth
+          git checkout --detach FETCH_HEAD
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          rm -rf .git
+      - name: Run isolated checks without public logs or artifacts
+        env:
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/source"
+          exec >/dev/null 2>&1
+          mkdir -p "$RUNNER_TEMP/test-home"
+          sandbox=(env -i "HOME=$RUNNER_TEMP/test-home" "PATH=$PATH" CI=true SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy)
+          case "$COMPONENT" in
+            game-linux)
+              "${sandbox[@]}" cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+              "${sandbox[@]}" cmake --build build --parallel 2
+              "${sandbox[@]}" ctest --test-dir build --no-tests=error ;;
+            api|api-production)
+              "${sandbox[@]}" npm ci --ignore-scripts --no-audit --no-fund
+              "${sandbox[@]}" npm test ;;
+            *) exit 1 ;;
+          esac
+  deploy:
+    needs: test
+    if: inputs.component == 'api-production'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: deploy-typeerror-api
+    steps:
+      - name: Deploy tested API commit and wait for readiness
+        env:
+          SHA: ${{ needs.test.outputs.revision }}
+          TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          TEAM: ${{ secrets.VERCEL_TEAM_ID }}
+          REPO_ID: ${{ needs.test.outputs.repository_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$REPO_ID" =~ ^[0-9]+$ && -n "$TOKEN" && -n "$TEAM" && -z "${RUNNER_DEBUG:-}" ]]
+          exec >/dev/null 2>&1
+          body=$(jq -nc --arg sha "$SHA" --argjson id "$REPO_ID" '{name:"typeerror-api",project:"typeerror-api",target:"production",gitSource:{type:"github",repoId:$id,ref:"main",sha:$sha}}')
+          api=https://api.vercel.com/v13/deployments
+          id=$(curl --max-time 40 -fsS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$body" "$api?teamId=$TEAM" | jq -er '.id')
+          [[ "$id" =~ ^dpl_[A-Za-z0-9]+$ ]]
+          for i in {1..45}; do
+            state=$(curl --max-time 20 -fsS -H "Authorization: Bearer $TOKEN" "$api/$id?teamId=$TEAM" | jq -er --arg sha "$SHA" 'select(.meta.githubCommitSha==$sha) | .readyState')
+            case "$state" in
+              READY) break ;;
+              ERROR|CANCELED) exit 1 ;;
+            esac
+            sleep 10
+          done
+          test "$state" = READY
+      - name: Verify deployed endpoints
+        run: |
+          set -eo pipefail
+          api=https://typeerror-api.vercel.app/api
+          curl --retry 2 -fsS "$api/health" | jq -e '.status=="ok"' >/dev/null
+          curl --retry 2 -fsS "$api/downloads" | jq -e '.counts.legacy|type=="number"' >/dev/null
+          curl --retry 2 -fsS "$api/releases" | jq -e '.releases|type=="array"' >/dev/null
