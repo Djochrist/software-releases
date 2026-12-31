@@ -117,3 +117,7 @@ Le workflow de publication signe et vérifie le catalogue avec GPG ; le navigate
 ### Notification native TypeError
 
 Le fichier docs/typeerror/latest.txt contient une seule version stable ou none. Il est calculé à partir du catalogue lors d'une publication typeerror-uptodown, dans le même commit. Le jeu peut le consulter en HTTPS pour une indication de disponibilité uniquement. Le fichier texte n'est pas une autorisation cryptographique de télécharger ou d'exécuter quoi que ce soit ; la validation du catalogue et du binaire reste nécessaire. Les autres canaux ne modifient pas cette indication. Tests : python3 ci/test_update_hint.py.
+
+### Installation du compilateur Inno Setup
+
+Le canal typeerror-uptodown télécharge Inno Setup 6.7.4 depuis sa publication officielle GitHub (jrsoftware/issrc), vérifie le SHA-256 épinglé et la signature Authenticode de Pyrsys B.V., puis vérifie la version d'ISCC. Chocolatey n'est plus utilisé pour cette étape : la version requise n'y était pas disponible. Aucun changement aux clés de signature du projet ni aux releases existantes. Vérifier les conditions de licence d'Inno Setup applicables avant utilisation commerciale.

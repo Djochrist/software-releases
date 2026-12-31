@@ -52,8 +52,27 @@ jobs:
         if: inputs.app == 'typeerror-uptodown'
         shell: pwsh
         run: |
-          choco install innosetup --version=6.7.4 -y --no-progress
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          Invoke-WebRequest -Uri $url -OutFile $setup -MaximumRedirection 5
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Inno Setup: unexpected SHA-256'
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $setup
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)CN=Pyrsys B\.V\.(?:,|$)') {
+            throw 'Inno Setup: publisher signature verification failed'
+          }
+          $directory = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'
+          $process = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="' + $directory + '"')) -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup install failed: $($process.ExitCode)" }
+          $compiler = Join-Path $directory 'ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'ISCC.exe not installed' }
+          $version = (Get-Item -LiteralPath $compiler).VersionInfo.ProductVersion
+          if ($version -notmatch '^6\.7\.4(?:\.|$)') { throw "Unexpected ISCC version: $version" }
+          Write-Host "Verified Inno Setup compiler: $version"
+          Remove-Item -LiteralPath $setup -Force
       - name: Compiler et chiffrer
         env:
           RELEASE_CHANNEL: ${{ inputs.app }}
