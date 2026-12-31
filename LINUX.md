@@ -62,3 +62,9 @@ Exécuter sudo dnf install typeerror et contrôler l’empreinte affichée avant
 ### Archive
 
 Extraire dans un nouveau dossier puis lancer TypeError/TypeError. Les bibliothèques SDL2, SDL2_image, SDL2_ttf, SDL2_mixer et libcurl ainsi que les certificats système doivent être disponibles. Le profil reste dans le répertoire personnel. L’archive ne configure aucun dépôt.
+
+## Préparation de TypeError 1.1.0
+
+La version de stabilisation 1.1.0 est préparée dans le dépôt privé TypeError. Le lot Linux de cette version doit être reconstruit et testé ; ne pas réutiliser les binaires 1.0.0. Les trois fichiers attendus pour la révision 1 sont `typeerror_1.1.0-1_amd64.deb`, `typeerror-1.1.0-1.x86_64.rpm` et `typeerror-1.1.0-linux-x86_64.tar.gz`. La recette privée, le paquet RPM et le catalogue doivent partager cette version et cette révision. Après validation de tous les droits et des tests, préparer le lot signé avec `ci/linux_repo.py` en indiquant la version 1.1.0 et la révision 1. Le tag correspondant est `typeerror-linux-v1.1.0`. Ne pas modifier les anciennes livraisons ni publier un lot partiel.
+
+Pour Windows, utiliser le workflow Préparer une livraison, canal technique typeerror-uptodown, cible windows-x64-10, version 1.1.0, mode package (pas publish), et une révision source approuvée. Vérifier le nouvel installateur et son empreinte, les licences embarquées et le résultat antivirus avant toute décision de publication. Le canal technique historique n'implique pas un hébergement sur Uptodown. Aucun fichier 1.1.0 n'est déclaré disponible par cette procédure.
