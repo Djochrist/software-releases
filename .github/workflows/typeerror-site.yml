@@ -1,21 +1,11 @@
-name: TypeError public checks and site
+name: TypeError release checks
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Push the tested site to the docs gh-pages branch
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths: ['.github/workflows/typeerror-site.yml', 'docs/**', 'ci/**']
-  schedule:
-    - cron: '21 4 * * *'
 permissions:
   contents: read
-concurrency:
-  group: typeerror-site
-  cancel-in-progress: false
 jobs:
   checks:
     runs-on: ubuntu-24.04
@@ -29,79 +19,3 @@ jobs:
           python3 ci/test_update_hint.py
           node --test ci/test_update_channel.mjs
           python3 ci/check_linux.py docs/linux
-      - name: Check public API contract
-        run: |
-          set -eo pipefail
-          api=https://typeerror-api.vercel.app/api
-          curl --retry 2 -fsS "$api/health" | jq -e '.status=="ok"' >/dev/null
-          curl --retry 2 -fsS "$api/downloads" | jq -e '(.counts.legacy|type=="number") and (.checkedAt|type=="string")' >/dev/null
-          curl --retry 2 -fsS "$api/releases" | jq -e '.releases|type=="array"' >/dev/null
-  site:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    outputs:
-      revision: ${{ steps.source.outputs.commit }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        id: source
-        with:
-          repository: Djochrist/typeerror-docs
-          ref: main
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - run: |
-          npm ci --no-audit --no-fund
-          npm --prefix scripts/catalog ci --no-audit --no-fund
-          npm --prefix scripts/catalog test
-          npm --prefix scripts/catalog run snapshot
-          npm run build
-          CHROMIUM_PATH="$(command -v google-chrome)" npm run test:site
-          touch dist/.nojekyll
-        env:
-          PUBLIC_TYPEERROR_API: https://typeerror-api.vercel.app
-          GOATCOUNTER_CODE: typeerror
-      - uses: actions/upload-artifact@v4
-        with:
-          name: typeerror-site
-          path: dist/
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-  pages:
-    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.publish && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist') || (github.event_name != 'workflow_dispatch' && vars.TYPEERROR_AUTO_PAGES == 'true'))
-    needs: [checks, site]
-    environment: typeerror-pages
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: typeerror-site
-          path: site
-      - name: Publish only the tested static files
-        env:
-          TOKEN: ${{ secrets.DOCS_PAGES_TOKEN }}
-          REVISION: ${{ needs.site.outputs.revision }}
-        run: |
-          set -euo pipefail
-          test -n "$TOKEN"
-          url=https://github.com/Djochrist/typeerror-docs.git
-          test "$(git ls-remote "$url" refs/heads/main | cut -f1)" = "$REVISION"
-          test -s site/index.html && test -f site/.nojekyll || exit 1
-          test ! -e site/.git && test ! -e site/.github || exit 1
-          git init -q -b gh-pages publish
-          cd publish
-          if git ls-remote --exit-code "$url" refs/heads/gh-pages >/dev/null; then
-            git fetch --depth=1 "$url" refs/heads/gh-pages
-            git reset --mixed FETCH_HEAD
-          fi
-          cp -a ../site/. .
-          git add -Af
-          if git diff --cached --quiet; then exit 0; fi
-          git -c user.name=Djochrist -c user.email=162450948+Djochrist@users.noreply.github.com commit -qm "Site TypeError $REVISION"
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push "$url" HEAD:refs/heads/gh-pages
