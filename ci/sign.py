@@ -93,6 +93,8 @@ def deliver(work,app):
     target, version = os.environ['TARGET'], os.environ['APP_VERSION']
     r.check(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version),'Version')
     r.check(re.fullmatch('[a-zA-Z0-9_.-]+',target),'Cible')
+    if app == 'typeerror-uptodown':
+        r.check(target == 'windows-x64-10', 'Cible Uptodown')
     src = work/'input.apk'
     gpg('--max-output','2000000000','-o',src,'--decrypt',
         Path(os.environ['RUNNER_TEMP'])/'incoming/delivery.gpg')
@@ -111,6 +113,8 @@ def deliver(work,app):
         allowed = {'windows': [(b'MZ','.exe'),(bytes.fromhex('d0cf11e0a1b11ae1'),'.msi')],
                    'ubuntu': [(b'!<arch>\n','.deb')]}
         suffix = next(ext for magic,ext in allowed[target.split('-')[0]] if header.startswith(magic))
+        if app == 'typeerror-uptodown':
+            r.check(suffix == '.exe', 'Installateur EXE Uptodown requis')
         out = src.rename(work/(target+suffix))
     os.environ['GH_TOKEN'] = secret('PUBLISH_TOKEN')
     r.run('gh','auth','setup-git','--hostname','github.com')
@@ -121,7 +125,7 @@ def deliver(work,app):
 
 def main():
     app = os.environ['APP']
-    r.check(app in ('uptone','sansfiltre','typeerror'),'Application')
+    r.check(app in ('uptone','sansfiltre','typeerror','typeerror-uptodown'),'Application')
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)

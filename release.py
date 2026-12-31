@@ -102,6 +102,10 @@ def publish(app,version,*paths):
     check(run('git','rev-parse','HEAD')==run('git','rev-parse','origin/main'),'Commits locaux')
     key = production_key()
     catalog = docs/'catalog.json'
+    if app == 'typeerror-uptodown':
+        check(len(paths) == 1 and Path(paths[0]).name == 'windows-x64-10.exe',
+              'Uptodown : un seul installateur Windows x64 EXE requis')
+        run('gpgv','--keyring',docs/'release.gpg',docs/'catalog.json.sig',catalog)
     rows = json.loads(catalog.read_text())
     number = lambda v: tuple(map(int,v.split('.')))
     check(all(number(r['version'])<number(version) for r in rows if r['app']==app),'Version déjà publiée ou ancienne')

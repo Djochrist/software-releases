@@ -4,7 +4,7 @@ on:
     inputs:
       app:
         type: choice
-        options: [uptone, sansfiltre, typeerror]
+        options: [uptone, sansfiltre, typeerror, typeerror-uptodown]
         required: true
       mode:
         description: "check = clés, build = compilation, publish = livraison publique, permissions = test Git et Pages"
@@ -31,15 +31,32 @@ permissions:
 jobs:
   build:
     if: (inputs.mode == 'build' || inputs.mode == 'publish') && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
-    environment: sources-${{ inputs.app }}
+    environment: sources-${{ inputs.app == 'typeerror-uptodown' && 'typeerror' || inputs.app }}
     runs-on: ${{ startsWith(inputs.target, 'windows-') && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Vérifier la cible Uptodown
+        if: inputs.app == 'typeerror-uptodown'
+        shell: bash
+        env:
+          TARGET: ${{ inputs.target }}
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          test "$TARGET" = windows-x64-10
+          [[ "$APP_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+      - name: Préparer Inno Setup pour Uptodown
+        if: inputs.app == 'typeerror-uptodown'
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.7.4 -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compiler et chiffrer
         env:
+          RELEASE_CHANNEL: ${{ inputs.app }}
           SOURCE_REPO: ${{ secrets.SOURCE_REPO }}
           SOURCE_TOKEN: ${{ secrets.SOURCE_TOKEN }}
           SOURCE_SELECTION: ${{ inputs.source || 'main' }}
@@ -80,7 +97,7 @@ jobs:
       github.ref == 'refs/heads/main' && github.actor == 'Djochrist' &&
       github.triggering_actor == 'Djochrist' &&
       (inputs.mode == 'check' || (inputs.mode == 'publish' && needs.build.result == 'success'))
-    environment: signature-${{ inputs.app }}
+    environment: signature-${{ inputs.app == 'typeerror-uptodown' && 'typeerror' || inputs.app }}
     concurrency: ${{ inputs.mode == 'check' && github.run_id || 'release-production' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
