@@ -11,7 +11,13 @@
 <a class="back" href="https://djochrist.github.io/typeerror-docs/">← Guide officiel TypeError</a>
 <p class="eyebrow">TYPEERROR · CANAL OFFICIEL</p>
 <h1>Mises à jour</h1>
-<p>Consulte la dernière édition officielle Windows x64, destinée au canal Uptodown. Les anciennes éditions GitHub ne sont pas proposées ici.</p>
+<p id="edition">Consulte la dernière édition officielle Windows x64, destinée au canal Uptodown. Les anciennes éditions GitHub ne sont pas proposées ici.</p>
+<label id="formats" hidden>Linux x86-64
+<select id="format">
+<option value="deb">Ubuntu et Debian · DEB</option>
+<option value="rpm">Fedora · RPM</option>
+<option value="gz">Archive · TAR.GZ</option>
+</select></label>
 <section class="panel">
 <p class="label">Version installée</p><p id="installed">Non renseignée</p>
 <p class="label">État de la vérification</p><h2 id="status" role="status" aria-live="polite">Vérification en cours…</h2>
@@ -20,7 +26,7 @@
 <div id="download" hidden><a class="action" id="asset">Télécharger l’installateur officiel</a><p class="label">SHA-256</p><code id="hash"></code><p>Ferme TypeError avant installation. Conserve une copie de ton profil. Vérifie la provenance et l’intégrité du fichier. Ne contourne pas les avertissements de sécurité du système.</p></div>
 </section>
 <p>Le catalogue est signé GPG lors de la publication. Cette page utilise HTTPS et ne vérifie pas elle-même la signature GPG. Aucun téléchargement ni aucune installation n’est lancé automatiquement.</p>
-<p><a href="../catalog.json">Catalogue</a> · <a href="../catalog.json.sig">Signature</a> · <a href="../release.gpg">Clé publique</a> · <a href="https://github.com/Djochrist/software-releases">Procédure de vérification</a></p>
+<p id="verification"><a href="../catalog.json">Catalogue</a> · <a href="../catalog.json.sig">Signature</a> · <a href="../release.gpg">Clé publique</a> · <a href="https://github.com/Djochrist/software-releases">Procédure de vérification</a></p>
 <p>Le jeu reste utilisable hors ligne. Cette page nécessite Internet et ne reçoit aucune donnée de profil.</p>
 <noscript>Active JavaScript pour comparer les versions. Tu peux aussi consulter le catalogue manuellement.</noscript>
 </main></body></html>

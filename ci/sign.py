@@ -90,6 +90,7 @@ def matches_package(app, value):
 
 
 def deliver(work,app):
+    r.check(app != "typeerror-linux", "Le lot Linux doit rester indivisible")
     target, version = os.environ['TARGET'], os.environ['APP_VERSION']
     r.check(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version),'Version')
     r.check(re.fullmatch('[a-zA-Z0-9_.-]+',target),'Cible')

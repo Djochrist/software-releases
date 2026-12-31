@@ -93,6 +93,7 @@ def production_key():
     return key
 
 def publish(app,version,*paths):
+    check(app != "typeerror-linux", "Linux exige les trois formats et le contrôle ci/check_linux.py")
     check(re.fullmatch('[a-z][a-z0-9-]{0,39}',app) and paths,'Application ou fichiers manquants')
     check(re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}',version),'Version X.Y.Z')
     check(not run('git','status','--porcelain'),'Clone sale')

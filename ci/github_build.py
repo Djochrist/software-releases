@@ -38,6 +38,7 @@ def main():
     require(token and re.fullmatch(r"Djochrist/[\w.-]+", repo, re.ASCII))
     require(re.fullmatch(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}", os.environ["APP_VERSION"], re.ASCII))
     require(re.fullmatch(r"(android|windows|ubuntu)-[a-zA-Z0-9_.-]+", target))
+    require(os.environ.get("RELEASE_CHANNEL") != "typeerror-linux")  # separate multi-file signing
     if os.environ.get("RELEASE_CHANNEL") == "typeerror-uptodown":
         require(repo.lower() == "djochrist/typeerror" and target == "windows-x64-10")
     platform = target.split("-")[0]
