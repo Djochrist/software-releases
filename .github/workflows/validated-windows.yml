@@ -1,0 +1,45 @@
+name: Publier le setup TypeError validé
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: write
+concurrency: release-production
+jobs:
+  publish:
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    environment: signature-typeerror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53164401574
+          name: livraison-chiffree
+          path: ${{ runner.temp }}/incoming
+      - name: Vérifier la provenance de la livraison approuvée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53164401574" | jq -e '.conclusion=="success" and .event=="workflow_dispatch" and .head_branch=="main" and .head_sha=="c214708f57c5c8413e29b82023a54812ccfa49dd"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18410918706" | jq -e '.expired==false and .name=="livraison-chiffree" and .workflow_run.id==53164401574 and .digest=="sha256:7865d8c78e3f179baf7fb47b556dd7cb41af519b61ab7602e677bf7e4bea26bb"' >/dev/null
+      - name: Contrôler le SHA-256 et publier la version 1.1.0
+        env:
+          APP: typeerror-uptodown
+          TARGET: windows-x64-10
+          APP_VERSION: 1.1.0
+          MODE: publish
+          EXPECTED_SETUP_SHA256: 2792795e53953b6d29dbec35331baf66784488cccd8251a317417e12cf755c66
+          GPG_B64: ${{ secrets.GPG_B64 }}
+          GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
+          PUBLISH_TOKEN: ${{ github.token }}
+        run: SIGN_PROGRESS=1 python3 -IB ci/sign.py 3>&1 >/dev/null 2>&1
+      - name: Actualiser GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status

@@ -99,6 +99,8 @@ def deliver(work,app):
     src = work/'input.apk'
     gpg('--max-output','2000000000','-o',src,'--decrypt',
         Path(os.environ['RUNNER_TEMP'])/'incoming/delivery.gpg')
+    if "EXPECTED_SETUP_SHA256" in os.environ:
+        r.check(r.digest(src) == os.environ["EXPECTED_SETUP_SHA256"], "Empreinte du setup incorrecte")
     with src.open('rb') as stream:
         header = stream.read(8)
     if app in ('uptone','sansfiltre'):
