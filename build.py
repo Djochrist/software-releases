@@ -12,7 +12,12 @@ def build(target):
     for cmd in spec['steps']:
         if not isinstance(cmd,list) or not cmd:
             raise ValueError('Commande attendue sous forme de tableau')
-        subprocess.run(cmd,check=True,env=env)
+        try:
+            subprocess.run(cmd,check=True,env=env)
+        except subprocess.CalledProcessError as failure:
+            if env.get("TYPEERROR_PHASE_CODES") == "1" and 40 <= failure.returncode <= 51:
+                raise SystemExit(failure.returncode) from None
+            raise
     if not out.is_file() or out.is_symlink() or not out.stat().st_size:
         raise SystemExit('Sortie absente ou invalide')
     print(out.resolve())

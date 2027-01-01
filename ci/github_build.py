@@ -1,5 +1,6 @@
 """Compilation de livraison sur un runner GitHub éphémère dédié."""
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,7 +29,36 @@ def source_ref(selection, pinned):
     return pinned
 
 
+WINDOWS_PHASES = {
+    40: "Préparation de la machine Windows",
+    41: "Validation des métadonnées",
+    42: "Configuration CMake et dépendances",
+    43: "Compilation Windows",
+    44: "Tests CTest",
+    45: "Inventaire des notices",
+    46: "Contrôle du moteur Inno Setup",
+    47: "Création de l’installateur",
+    48: "Installation temporaire",
+    49: "Vérification du jeu installé",
+    50: "Désinstallation de contrôle",
+    51: "Contrôle des fichiers de sortie",
+}
+
+def public_failure(stage, error, windows=False):
+    # Do not include exception text, argv, environment or private paths.
+    if isinstance(error, subprocess.TimeoutExpired):
+        return f"{stage} : délai dépassé"
+    if isinstance(error, subprocess.CalledProcessError):
+        if windows and stage == "Exécution de la recette":
+            stage = WINDOWS_PHASES.get(error.returncode, stage)
+        return f"{stage} : code {error.returncode}"
+    return f"{stage} : échec du contrôle"
+
+stage = "Configuration"
+windows = False
+
 def main():
+    global stage, windows
     repo = os.environ.pop("SOURCE_REPO")
     token = os.environ.pop("SOURCE_TOKEN")
     selection = os.environ.pop("SOURCE_SELECTION", "main")
@@ -40,6 +70,7 @@ def main():
     require(re.fullmatch(r"(android|windows|ubuntu)-[a-zA-Z0-9_.-]+", target))
     require(os.environ.get("RELEASE_CHANNEL") != "typeerror-linux")  # separate multi-file signing
     if os.environ.get("RELEASE_CHANNEL") == "typeerror-uptodown":
+        windows = True
         require(repo.lower() == "djochrist/typeerror" and target == "windows-x64-10")
     platform = target.split("-")[0]
     require((platform == "windows") == (os.name == "nt"))
@@ -54,17 +85,23 @@ def main():
     temp = Path(os.environ["RUNNER_TEMP"])
     with tempfile.TemporaryDirectory(dir=temp) as work:
         project = Path(work)
+        stage = "Initialisation Git"
         execute("git", "init", "-q", cwd=project, env=env)
+        stage = "Lecture des sources"
         execute("git", "fetch", "--no-tags", "--depth=1",
                 "https://github.com/"+repo+".git", revision, cwd=project, env=fetch_env)
         # FETCH_HEAD is the exact commit fetched above, even if main moves later.
+        stage = "Sélection de la révision"
         execute("git", "checkout", "--detach", "FETCH_HEAD", cwd=project, env=env)
-        if selection == "pinned":
+        if windows or selection == "pinned":
             actual = subprocess.check_output(
                 ["git", "rev-parse", "HEAD"], cwd=project, env=env,
                 stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30
             ).decode("ascii").strip()
-            require(actual == pinned)
+            require(re.fullmatch(r"[0-9a-f]{40}", actual))
+            if selection == "pinned":
+                require(actual == pinned)
+        stage = "Validation de la recette"
         recipe = json.loads((project/"build.private.json").read_text(encoding="utf-8"))[target]
         path = project/recipe["output"]
         extensions = {"android": [".apk"], "windows": [".exe", ".msi"], "ubuntu": [".deb"]}
@@ -79,12 +116,22 @@ def main():
             (init/"unsigned.gradle").write_bytes((root/"ci/unsigned.gradle").read_bytes())
             env["GRADLE_USER_HOME"] = str(gradle_home)
             require(path.name.endswith("-unsigned.apk"))
+        if windows:
+            env["TYPEERROR_PHASE_CODES"] = "1"
+        stage = "Exécution de la recette"
         execute(sys.executable, "-I", root/"build.py", target, cwd=project, env=env)
+        stage = "Vérification du binaire"
         require(path.resolve(strict=True).is_relative_to(project) and not path.is_symlink())
         with path.open("rb") as stream:
             magic = stream.read(8)
         require(magic.startswith({".apk":b"PK\x03\x04", ".exe":b"MZ",
             ".msi":bytes.fromhex("d0cf11e0a1b11ae1"), ".deb":b"!<arch>\n"}[path.suffix]))
+        if windows:
+            # Maintainers can check the binding without exposing either private source or build logs.
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            receipt = hashlib.sha256(f"{actual}:{digest}".encode("ascii")).hexdigest()
+            print(f"Empreinte de traçabilité SHA-256 (commit:sha256) = {receipt}", flush=True)
+        stage = "Chiffrement"
         execute("gpg", "--batch", "--trust-model", "always", "--recipient-file",
                 root/"docs/release.gpg", "--output", temp/"delivery.gpg",
                 "--set-filename", target+path.suffix, "--encrypt", path,
@@ -94,5 +141,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        sys.exit("Échec de préparation ou de compilation. Détails privés masqués.")
+    except Exception as error:
+        sys.exit(public_failure(stage, error, windows))
