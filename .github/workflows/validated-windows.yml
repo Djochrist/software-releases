@@ -39,7 +39,5 @@ jobs:
           GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
           PUBLISH_TOKEN: ${{ github.token }}
         run: SIGN_PROGRESS=1 python3 -IB ci/sign.py 3>&1 >/dev/null 2>&1
-      - name: Actualiser GitHub Pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status
+      - name: Vérifier le catalogue sur GitHub Pages
+        run: bash ci/check_pages.sh windows

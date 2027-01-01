@@ -165,11 +165,9 @@ jobs:
             exit 1
           fi
 
-      - name: Actualiser le catalogue et les index sur GitHub Pages
+      - name: Vérifier le catalogue sur GitHub Pages
         if: inputs.mode == 'publish'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status
+        run: bash ci/check_pages.sh catalog
 
   package:
     needs: build

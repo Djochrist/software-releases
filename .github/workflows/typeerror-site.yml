@@ -18,4 +18,14 @@ jobs:
           python3 ci/test_source_ref.py
           python3 ci/test_update_hint.py
           node --test ci/test_update_channel.mjs
+      - name: Vérifier les signatures et les empreintes GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gpgv --keyring "$PWD/docs/release.gpg" docs/catalog.json.sig docs/catalog.json
           python3 ci/check_linux.py docs/linux
+      - name: Vérifier les catalogues déployés sur main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          bash ci/check_pages.sh windows
+          bash ci/check_pages.sh linux

@@ -63,4 +63,5 @@ jobs:
           git commit -m "Publier le catalogue Linux signé de TypeError 1.1.0"
           gh auth setup-git --hostname github.com
           git push origin HEAD:main
-          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status
+      - name: Vérifier le catalogue sur GitHub Pages
+        run: bash ci/check_pages.sh linux
