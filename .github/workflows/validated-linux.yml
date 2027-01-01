@@ -1,0 +1,66 @@
+name: Publier TypeError Linux 1.1.0
+on: workflow_dispatch
+permissions:
+  contents: write
+concurrency: release-production
+jobs:
+  publish:
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    environment: signature-typeerror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Préparer les outils et vérifier le brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git diff --exit-code "$GITHUB_SHA" origin/main -- . ':!docs/catalog.json' ':!docs/catalog.json.sig' ':!docs/typeerror/latest.txt'
+          git merge --ff-only origin/main
+          gh api "repos/$GITHUB_REPOSITORY/releases/506694022" | jq -e '.draft and .tag_name=="typeerror-linux-v1.1.0" and (.assets|length)==0'
+          sudo apt-get update -qq
+          sudo apt-get install -y rpm createrepo-c dpkg-dev gnupg
+          git fetch --depth=1 origin refs/heads/staging-linux-110-encrypted
+          test "$(git rev-parse FETCH_HEAD)" = 2e91ea2c90c215544f159c98736eb7d416539beb
+          mkdir "$RUNNER_TEMP/incoming"
+          git archive FETCH_HEAD | tar xf - -C "$RUNNER_TEMP/incoming"
+      - name: Déchiffrer, contrôler les empreintes et signer le lot
+        env:
+          GPG_B64: ${{ secrets.GPG_B64 }}
+          GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
+        run: SIGN_PROGRESS=1 python3 -IB ci/sign_linux.py 3>&1 >/dev/null 2>&1
+      - name: Publier les trois formats et actualiser les index signés
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
+          dir="$RUNNER_TEMP/linux"
+          tag=typeerror-linux-v1.1.0
+          gh release upload "$tag" "$dir"/apt/pool/*.deb "$dir"/rpm/*.rpm "$dir"/*.tar.gz
+          gh api "repos/$GITHUB_REPOSITORY/releases/506694022" > "$RUNNER_TEMP/draft.json"
+          python3 - "$dir" "$RUNNER_TEMP/draft.json" <<'PY'
+          import json, pathlib, sys, hashlib
+          folder = pathlib.Path(sys.argv[1])
+          draft = json.load(open(sys.argv[2]))
+          files = [p for p in folder.rglob('*') if p.suffix in ('.deb','.rpm','.gz') and 'repodata' not in p.parts]
+          assert draft['draft'] and draft['tag_name']=='typeerror-linux-v1.1.0'
+          assert len(files)==len(draft['assets'])==3
+          assert {p.name:'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest() for p in files} == {a['name']:a['digest'] for a in draft['assets'] if a['state']=='uploaded'}
+          PY
+          gh release edit "$tag" --draft=false --latest=false
+          python3 -B ci/check_linux.py "$dir"
+          rm "$dir"/*.tar.gz
+          cp -r "$dir/." docs/linux/
+          git config user.name Djochrist
+          git config user.email 162450948+Djochrist@users.noreply.github.com
+          git add docs/linux
+          git commit -m "Publier le catalogue Linux signé de TypeError 1.1.0"
+          gh auth setup-git --hostname github.com
+          git push origin HEAD:main
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status

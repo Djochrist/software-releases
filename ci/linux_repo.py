@@ -99,7 +99,10 @@ def build(src, dest, version, revision, test=False):
     sign(release, dist / "Release.gpg")
     signed = dest / "rpm" / rpm.name
     shutil.copyfile(rpm, signed)
-    run("rpmsign", "--define", f"_openpgp_sign_id {key}", "--addsign", signed)
+    options = ["--define", f"_openpgp_sign_id {key}"]
+    if run("rpm", "--version").split()[-1].startswith("4."):
+        options = ["--define", f"_gpg_name {key}", "--define", "__gpg /usr/bin/gpg"]
+    run("rpmsign", *options, "--addsign", signed)
     with tempfile.TemporaryDirectory() as db:
         run("rpmkeys", "--dbpath", db, "--import", asc)
         run("rpmkeys", "--dbpath", db, "--checksig", "--verbose", signed)
