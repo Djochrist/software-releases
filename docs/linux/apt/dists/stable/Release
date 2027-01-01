@@ -1,0 +1,9 @@
+Origin: Djochrist
+Label: TypeError
+Suite: stable
+Codename: stable
+Architectures: amd64
+Components: main
+Date: Fri, 01 Jan 2027 17:08:01 +0000
+SHA256:
+ 37d9d1456dc0f5849b50bf09b0f3089189be3ec206a46cbeec81d01864da066a 642 main/binary-amd64/Packages

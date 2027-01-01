@@ -1,0 +1,15 @@
+Package: typeerror
+Version: 1.1.0-1
+Architecture: amd64
+Maintainer: Djochristk
+Installed-Size: 21810
+Depends: ca-certificates, libc6 (>= 2.34), libcurl4 (>= 7.16.2), libgcc-s1 (>= 3.0), libsdl2-2.0-0 (>= 2.0.14), libsdl2-image-2.0-0 (>= 2.0.5), libsdl2-mixer-2.0-0 (>= 2.0.2), libsdl2-ttf-2.0-0 (>= 2.0.15), libstdc++6 (>= 11)
+Filename: pool/typeerror_1.1.0-1_amd64.deb
+Size: 19314840
+MD5sum: edee6fd05612d209b0160a6a70023ac1
+SHA1: f76daf82540c3c32c6329b4d3d6d84445e37bc7b
+SHA256: 83ba309ff9699518c8579a947da91f3d932a95facbb4517994e4aa75202f9217
+Section: games
+Priority: optional
+Description: Jeu de dactylographie et d'anglais informatique
+

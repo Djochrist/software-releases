@@ -1,0 +1,28 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: Djochrist
+Label: TypeError
+Suite: stable
+Codename: stable
+Architectures: amd64
+Components: main
+Date: Fri, 01 Jan 2027 17:08:01 +0000
+SHA256:
+ 37d9d1456dc0f5849b50bf09b0f3089189be3ec206a46cbeec81d01864da066a 642 main/binary-amd64/Packages
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEEJfHbtiRbbUzmGo0UCKXf4laagGAFAms33XEACgkQCKXf4laa
+gGCkSw//eTsSfEysvzxXBAm06Goqv1UsmdmQlQJF+ikNUZEfugEB0KQTFnUwpEFS
+7io84X+AAwew7EN6nFobF1vKjilzjEwDMrondiPSQKgzsSRv9mzLwAwa/yk41Ahg
+ROUbn8vXCWVnNWgqU5C1TaKfw2D9iIkeI7cePhyKEcUvAt6/GV6tXjCq/Y7MDdr4
+GkzAPuD9ziblKuWDj4nY3cDbF2dLwZNfx88U7TW1MftoQyqFQ6iA2esudqiR3+l9
+YIaDqTpFHAy+vWhoSGrmj7P6nCEwMGr4PD5A8NiGbgSqxG4d5pRpqofMClOyllIr
+Cqqug/YNkEujapQxtYY4BTbyy3v9t+BF3IIPrnA94WjrGZfleSKLL4pBHqxInDr6
+PJcHrrTO1mzvBydh8t+yj1Cd4Cg5lMFc9x1feaA36An5LdcLVY6zVmIaGWVD55Mt
++bz0OE1hcCUe5wmz4TP66L0G4nn1hJyvJotMSZ/BLlNkC4Zt3HeInDZqWOjmc6SR
+l7v4RhSs5lncE8JggTTlbhOpMZ+oNhaRhHtHdeoJFdVnWe/dKwPbSGDo5Tj/8aqS
+gGW1W07UrzKVYy0VxWgyS27WGhkiovQlHfI2PlD+v1QnScwFceuqSgVx6uOT0eCR
+eVQaHUOfU96B5BwRJEDpoMfLrTX7wm5duzUFv5lprE7/50QjsRY=
+=r61E
+-----END PGP SIGNATURE-----
