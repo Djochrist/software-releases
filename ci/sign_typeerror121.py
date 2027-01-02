@@ -26,11 +26,18 @@ def main():
             src=work/'input'
             src.mkdir()
             sign.stage('Vérification des quatre binaires approuvés')
-            for item in M['artifacts']:
-                for name,digest in item['files'].items():
-                    linux_repo.require(Path(name).name==name,'Invalid filename')
+            for target,names in M['targets'].items():
+                folder=root/'incoming'/('typeerror-121-'+target)
+                receipt=json.loads((folder/'receipt.json').read_text())
+                linux_repo.require(receipt['target']==target and receipt['source']==M['source_commit']
+                    and receipt['version']==M['version'] and receipt['run']==os.environ['GITHUB_RUN_ID']
+                    and receipt['attempt']==os.environ['GITHUB_RUN_ATTEMPT']
+                    and set(receipt['files'])==set(names),'Build receipt mismatch')
+                for name in names:
+                    digest=receipt['files'][name]
+                    linux_repo.require(Path(name).name==name and len(digest)==64,'Invalid filename or digest')
                     out=src/name
-                    sign.gpg('--max-output','100000000','-o',out,'--decrypt',root/'incoming'/(name+'.gpg'))
+                    sign.gpg('--max-output','100000000','-o',out,'--decrypt',folder/(name+'.gpg'))
                     linux_repo.require(linux_repo.digest(out)==digest,'Hash mismatch')
             version=M['version']
             tag='typeerror-uptodown-v'+version

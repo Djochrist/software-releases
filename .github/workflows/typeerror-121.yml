@@ -1,5 +1,8 @@
 name: Publier TypeError 1.2.1 (Windows et Linux)
 on:
+  push:
+    branches: [main]
+    paths: ['ci/typeerror121.json']
   workflow_dispatch:
     inputs:
       version:
@@ -12,59 +15,73 @@ concurrency:
   group: release-production
   cancel-in-progress: false
 jobs:
-  stage:
-    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist' && inputs.version == '1.2.1'
-    runs-on: ubuntu-24.04
+  build:
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist' && (github.event_name == 'push' || inputs.version == '1.2.1')
     environment: sources-typeerror
     permissions:
       contents: read
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows
+            os: windows-2022
+          - target: ubuntu
+            os: ubuntu-22.04
+          - target: fedora
+            os: ubuntu-24.04
+            image: fedora:44
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image || '' }}
+    timeout-minutes: 90
     steps:
+      - name: Prepare Fedora
+        if: matrix.target == 'fedora'
+        run: dnf -y install git ca-certificates gcc-c++ cmake make pkgconf-pkg-config SDL2-devel SDL2_ttf-devel SDL2_image-devel SDL2_mixer-devel libcurl-devel rpm-build python3 file util-linux gnupg python-unversioned-command
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Récupérer exclusivement les artefacts approuvés
+      - uses: actions/setup-python@v5
+        if: matrix.target != 'fedora'
+        with:
+          python-version: '3.12'
+      - name: Prepare Ubuntu
+        if: matrix.target == 'ubuntu'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential cmake pkg-config libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev libsdl2-mixer-dev libcurl4-openssl-dev dpkg-dev file gnupg
+      - name: Prepare verified Inno Setup
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $setup -MaximumRedirection 5
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Unexpected SHA-256' }
+          $signature = Get-AuthenticodeSignature -LiteralPath $setup
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)CN=Pyrsys B\.V\.(?:,|$)') { throw 'Publisher verification failed' }
+          $dir = Join-Path $env:RUNNER_TEMP 'typeerror-inno-6.7.4'
+          $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="' + $dir + '"')) -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Inno Setup installation failed' }
+          $compiler = Join-Path $dir 'ISCC.exe'
+          if (!(Test-Path -LiteralPath $compiler)) { throw 'ISCC not found' }
+          "TYPEERROR_ISCC=$compiler" >> $env:GITHUB_ENV
+          Remove-Item -LiteralPath $setup -Force
+      - name: Build, test and encrypt from approved source
         env:
           SOURCE_REPO: ${{ secrets.SOURCE_REPO }}
-          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
-        run: python3 -IB ci/fetch_typeerror121.py
-      - name: Vérifier le DEB Jammy et le TAR.GZ sur Ubuntu 24.04
-        shell: bash
-        run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/typeerror-approved"
-          # Source token is not present in this step. No signing key on this runner.
-          sudo apt-get update -qq
-          sudo apt-get install -y "$dir/typeerror_1.2.1-1_amd64.deb" >/dev/null
-          test "$(dpkg-query -W -f='${Version}' typeerror)" = 1.2.1-1
-          home="$(mktemp -d)"
-          trap 'rm -rf "$home"' EXIT
-          export HOME="$home" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
-          timeout 30s /usr/lib/typeerror/TypeError --smoke-test >/dev/null 2>&1
-          mkdir "$home/portable"
-          tar -xzf "$dir/typeerror-1.2.1-linux-x86_64.tar.gz" -C "$home/portable"
-          timeout 30s "$home/portable/TypeError/TypeError" --smoke-test >/dev/null 2>&1
-          sudo apt-get remove -y typeerror >/dev/null
-          test ! -e /usr/lib/typeerror/TypeError
-      - name: Chiffrer uniquement les quatre binaires contrôlés
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/typeerror-encrypted"
-          for path in "$RUNNER_TEMP/typeerror-approved/"*; do
-            gpg --batch --trust-model always --recipient-file "$PWD/docs/release.gpg" \
-              --output "$RUNNER_TEMP/typeerror-encrypted/$(basename "$path").gpg" --encrypt "$path"
-          done
-          rm -rf "$RUNNER_TEMP/typeerror-approved"
+          SOURCE_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+        run: python -IB ci/build_typeerror121.py ${{ matrix.target }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: typeerror-121-encrypted
-          path: ${{ runner.temp }}/typeerror-encrypted/*.gpg
+          name: typeerror-121-${{ matrix.target }}
+          path: ${{ runner.temp }}/typeerror-encrypted-${{ matrix.target }}/*
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
   publish:
-    needs: stage
-    if: needs.stage.result == 'success' && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist' && inputs.version == '1.2.1'
+    needs: build
+    if: needs.build.result == 'success' && github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist' && (github.event_name == 'push' || inputs.version == '1.2.1')
     environment: signature-typeerror
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -84,7 +101,8 @@ jobs:
           sudo apt-get install -y rpm createrepo-c dpkg-dev gnupg
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: typeerror-121-encrypted
+          pattern: typeerror-121-*
+          merge-multiple: false
           path: ${{ runner.temp }}/incoming
       - name: Signer et vérifier les deux catalogues sans exécuter les binaires
         env:
