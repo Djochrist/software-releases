@@ -1,10 +1,10 @@
 {
   "app": "typeerror-linux",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "revision": 1,
   "files": {
-    "deb": "83ba309ff9699518c8579a947da91f3d932a95facbb4517994e4aa75202f9217",
-    "rpm": "bb8ec99a4f7784d32faf47915493329475fbc98278c5f05cdbab2241f2260982",
-    "gz": "05a063efaa8e6e92ad3a8941b3808a533f6d666037be7b943d3d624baff728b8"
+    "deb": "1fb0b40612f0519a2df097b5eafdf79b00b2178278e7bf320a583912e521b76b",
+    "rpm": "2f814e59649c4505932e195e0423f00c2a25635713d80165e19e5ce23307eae0",
+    "gz": "508a6b6346590ff53efc990cb6aee055fe1dc7547db4220803f45abe5f6a52d5"
   }
 }

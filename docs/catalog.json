@@ -1,6 +1,17 @@
 [
   {
     "app": "typeerror-uptodown",
+    "version": "1.2.1",
+    "files": [
+      {
+        "target": "windows-x64-10",
+        "sha256": "329937b05dfc40f161efe6e3af00fb6d7d580f47a864996983261cc313779932",
+        "url": "https://github.com/Djochrist/software-releases/releases/download/typeerror-uptodown-v1.2.1/typeerror-uptodown-v1.2.1-windows-x64-10.exe"
+      }
+    ]
+  },
+  {
+    "app": "typeerror-uptodown",
     "version": "1.1.0",
     "files": [
       {
