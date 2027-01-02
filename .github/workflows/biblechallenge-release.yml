@@ -1,0 +1,146 @@
+name: BibleChallenge - préparer un APK signé
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: biblechallenge-signing
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Djochrist/BibleChallenge
+          ref: d2d02f143c816651cbfaf46c646340f0d14c568f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: node --check dist/app.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: gradle -p android :app:assembleRelease --no-daemon
+      - name: Inspect APK before transfer
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk"
+          "$aapt" dump permissions "$apk"
+          test -s "$apk"
+          mkdir -p "$RUNNER_TEMP/bc-unsigned"
+          cp "$apk" "$RUNNER_TEMP/bc-unsigned/unsigned.apk"
+          cd "$RUNNER_TEMP/bc-unsigned"
+          sha256sum unsigned.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: biblechallenge-unsigned
+          path: ${{ runner.temp }}/bc-unsigned/
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: build
+    if: github.repository == 'Djochrist/software-releases' && github.ref == 'refs/heads/main' && github.actor == 'Djochrist' && github.triggering_actor == 'Djochrist'
+    environment: signature-sansfiltre
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Prepare signing tools
+        run: |
+          sdkmanager 'build-tools;35.0.0'
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          command -v gpgv
+          command -v openssl
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: biblechallenge-unsigned
+          path: ${{ runner.temp }}/bc-unsigned
+      - name: Verify provenance, package and version
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/bc-unsigned"
+          sha256sum -c SHA256SUMS.txt
+          aapt dump badging unsigned.apk > badging.txt
+          grep -F "package: name='com.djochristk.biblechallenge' versionCode='4' versionName='0.3.1-rc1'" badging.txt
+          grep -Fx "sdkVersion:'26'" badging.txt
+          grep -Fx "targetSdkVersion:'35'" badging.txt
+          if grep -q '^application-debuggable' badging.txt; then exit 1; fi
+          if apksigner verify unsigned.apk >/dev/null 2>&1; then echo "Expected unsigned candidate"; exit 1; fi
+      - name: Sign candidate without publishing
+        env:
+          GPG_B64: ${{ secrets.GPG_B64 }}
+          GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
+          JKS_B64: ${{ secrets.JKS_B64 }}
+          JKS_PASSWORD: ${{ secrets.JKS_PASSWORD }}
+          JKS_KEY_PASSWORD: ${{ secrets.JKS_KEY_PASSWORD }}
+          CERT_B64: ${{ secrets.CERT_B64 }}
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import os, subprocess, tempfile
+          from pathlib import Path
+          import ci.sign as s
+          import release as r
+          os.umask(0o077)
+          runner = Path(os.environ['RUNNER_TEMP'])
+          out = runner / 'bc-signed'
+          out.mkdir(mode=0o700)
+          with tempfile.TemporaryDirectory() as tmp:
+              work = Path(tmp)
+              os.environ['HOME'] = tmp
+              os.environ['GNUPGHOME'] = str(work / 'gnupg')
+              Path(os.environ['GNUPGHOME']).mkdir()
+              try:
+                  s.prepare(work, 'sansfiltre')
+                  apk = out / 'BibleChallenge-0.3.1-rc1.apk'
+                  r.sign_android('sansfiltre', runner / 'bc-unsigned' / 'unsigned.apk', apk)
+                  sums = out / 'SHA256SUMS.txt'
+                  sums.write_text(r.digest(apk) + '  ' + apk.name + '\n', encoding='ascii')
+                  signature = out / 'SHA256SUMS.txt.sig'
+                  r.sign(sums, signature, r.production_key())
+                  r.run('gpgv', '--keyring', r.docs / 'release.gpg', signature, sums)
+              finally:
+                  subprocess.run(['gpgconf', '--kill', 'gpg-agent'], check=False)
+          PY
+      - name: Final Android signature verification
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/bc-signed"
+          sha256sum -c SHA256SUMS.txt
+          apksigner verify --verbose --print-certs BibleChallenge-0.3.1-rc1.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: BibleChallenge-0.3.1-rc1-signed-candidate
+          path: ${{ runner.temp }}/bc-signed/
+          if-no-files-found: error
+          retention-days: 1
