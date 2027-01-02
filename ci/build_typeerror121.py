@@ -79,7 +79,12 @@ def main():
                 run('dnf','-y','install',rpm)
                 report=subprocess.check_output(['ldd','-r','/usr/lib/typeerror/TypeError'],stderr=subprocess.STDOUT,env=env)
                 require(b'not found' not in report and b'undefined symbol' not in report)
-                run('runuser','-u','nobody','--',sys.executable,'tests/test_installer.py','/usr/lib/typeerror/TypeError')
+                # tempfile creates a 0700 source directory; permit the isolated unprivileged smoke test to traverse it.
+                project.chmod(0o755)
+                try:
+                    run('runuser','-u','nobody','--',sys.executable,'tests/test_installer.py','/usr/lib/typeerror/TypeError')
+                finally:
+                    project.chmod(0o700)
                 run('dnf','-y','remove','typeerror')
                 require(not Path('/usr/lib/typeerror/TypeError').exists())
         hashes={}
