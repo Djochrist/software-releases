@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Djochrist/BibleChallenge
-          ref: d2d02f143c816651cbfaf46c646340f0d14c568f
+          ref: c9432653ec0a48f799c8bd7b2fd57fbe9955f8cd
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -91,7 +91,7 @@ jobs:
           cd "$RUNNER_TEMP/bc-unsigned"
           sha256sum -c SHA256SUMS.txt
           aapt dump badging unsigned.apk > badging.txt
-          grep -F "package: name='com.djochristk.biblechallenge' versionCode='4' versionName='0.3.1-rc1'" badging.txt
+          grep -F "package: name='com.djochristk.biblechallenge' versionCode='5' versionName='0.4.0'" badging.txt
           grep -Fx "sdkVersion:'26'" badging.txt
           grep -Fx "targetSdkVersion:'35'" badging.txt
           if grep -q '^application-debuggable' badging.txt; then exit 1; fi
@@ -122,7 +122,7 @@ jobs:
               Path(os.environ['GNUPGHOME']).mkdir()
               try:
                   s.prepare(work, 'sansfiltre')
-                  apk = out / 'BibleChallenge-0.3.1-rc1.apk'
+                  apk = out / 'BibleChallenge-0.4.0.apk'
                   r.sign_android('sansfiltre', runner / 'bc-unsigned' / 'unsigned.apk', apk)
                   sums = out / 'SHA256SUMS.txt'
                   sums.write_text(r.digest(apk) + '  ' + apk.name + '\n', encoding='ascii')
@@ -137,10 +137,10 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/bc-signed"
           sha256sum -c SHA256SUMS.txt
-          apksigner verify --verbose --print-certs BibleChallenge-0.3.1-rc1.apk
+          apksigner verify --verbose --print-certs BibleChallenge-0.4.0.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: BibleChallenge-0.3.1-rc1-signed-candidate
+          name: BibleChallenge-0.4.0-signed-candidate
           path: ${{ runner.temp }}/bc-signed/
           if-no-files-found: error
           retention-days: 1
