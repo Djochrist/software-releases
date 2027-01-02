@@ -1,0 +1,38 @@
+{
+  "version": "1.2.1",
+  "revision": 1,
+  "source": "Djochrist/TypeError",
+  "artifacts": [
+    {
+      "id": 18430135471,
+      "run": 53209889772,
+      "name": "TypeError-1.2.1-ubuntu22-amd64-test",
+      "commit": "0539ace2eaca4f273d58ad7471cc6517e1b0d185",
+      "digest": "1be44a859477c34ee3870f7732513dca7e087e04b86f54d472f6bfa26d92d7d2",
+      "files": {
+        "typeerror_1.2.1-1_amd64.deb": "52bc27fcdea966405abeb2ff030725eb313a8e546d81178e0ac0e6cd2f46f7ac",
+        "typeerror-1.2.1-linux-x86_64.tar.gz": "1efdf8b165837ae825a1a829235cdde37b64cd4adcc98f3895d3e6a48ddf9173"
+      }
+    },
+    {
+      "id": 18434020339,
+      "run": 53219587959,
+      "name": "TypeError-1.2.1-fedora44-x86_64-test",
+      "commit": "427965e5dfa6cb1e6e58e517bd8d3401cb08bf7e",
+      "digest": "bdb62c5484ac49421d72d0e78fdc8c155dc1687e84acf6b8fd69cf16b3ac8df2",
+      "files": {
+        "typeerror-1.2.1-1.x86_64.rpm": "da9333112b18b4f3a300c44164a3d8d062ed76ecc04b86f102e03e79ee46a723"
+      }
+    },
+    {
+      "id": 18433453416,
+      "run": 53219587959,
+      "name": "TypeError-1.2.1-windows-x64-test",
+      "commit": "427965e5dfa6cb1e6e58e517bd8d3401cb08bf7e",
+      "digest": "295d0ccebfb9efb65a314d6287bc0d9d596762cabc46add5b0df8d038960f854",
+      "files": {
+        "TypeError-Setup-1.2.1-windows.exe": "40fe157f0d2c7ca9634ce5903fd87ff0e7b191ced9be8a94724154bc814ed2d7"
+      }
+    }
+  ]
+}
